@@ -198,6 +198,25 @@ fn short(s: &str, n: usize) -> String {
     }
 }
 
+/// Nom lisible de l'exécutable d'une commande de démarrage (sans le chemin ni les arguments).
+pub fn exe_name(cmd: &str) -> String {
+    let c = cmd.trim();
+    let path = if let Some(rest) = c.strip_prefix('"') {
+        rest.split('"').next().unwrap_or(rest)
+    } else {
+        let lower = c.to_lowercase();
+        // raccourci ou fichier existant : le chemin entier (il peut contenir des espaces)
+        if lower.ends_with(".lnk") || lower.ends_with(".url") || std::path::Path::new(c).exists() {
+            return std::path::Path::new(c).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| c.to_string());
+        }
+        match lower.find(".exe") {
+            Some(i) => &c[..i + 4],
+            None => c.split_whitespace().next().unwrap_or(c),
+        }
+    };
+    std::path::Path::new(path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())
+}
+
 pub fn count_enabled() -> usize {
     list().iter().filter(|e| e.enabled).count()
 }
@@ -284,5 +303,24 @@ pub fn run(opts: &Opts, list_only: bool) {
         ui::info("Aucun changement.");
     } else if changed > 0 {
         ui::ok("Pris en compte au prochain démarrage. Réversible à tout moment.");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readable_program_names() {
+        assert_eq!(exe_name(r#""C:\Program Files\App\app.exe" --hidden"#), "app.exe");
+        assert_eq!(exe_name(r"C:\Tools\My Tool\tool.exe /background"), "tool.exe");
+        assert_eq!(exe_name(r"C:\Users\x\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Ollama.lnk"), "Ollama.lnk");
+    }
+
+    #[test]
+    fn essential_and_suggested_lists_do_not_overlap() {
+        for e in ESSENTIAL {
+            assert!(!SUGGESTED_OFF.contains(e), "{e}");
+        }
     }
 }

@@ -731,3 +731,41 @@ pub fn restore(opts: &Opts) {
         ui::info("Un redémarrage garantit que tous les réglages d'origine sont repris.");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: &str = r"Software\OptiMole-Test-Optimize";
+
+    #[test]
+    fn a_value_that_is_already_better_is_kept() {
+        backup::write_string(Hive::Hkcu, KEY, "Delay", "0").unwrap();
+        let set = RegSet { hive: Hive::Hkcu, path: KEY, name: "Delay", val: Val::Sz("100"), cmp: Cmp::AtMost };
+        assert!(set.satisfied(), "0 ms est déjà mieux que 100 ms");
+        backup::write_string(Hive::Hkcu, KEY, "Delay", "400").unwrap();
+        assert!(!set.satisfied());
+        let exact = RegSet { hive: Hive::Hkcu, path: KEY, name: "Flag", val: Val::Dword(1), cmp: Cmp::Eq };
+        assert!(!exact.satisfied(), "valeur absente");
+        backup::write_dword(Hive::Hkcu, KEY, "Flag", 1).unwrap();
+        assert!(exact.satisfied());
+        let _ = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).delete_subkey_all(KEY);
+    }
+
+    #[test]
+    fn catalog_is_consistent() {
+        let all = catalog();
+        let mut ids: Vec<_> = all.iter().map(|t| t.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), all.len(), "identifiants en double");
+        for t in &all {
+            if let Action::Reg(sets) = &t.action {
+                for s in sets {
+                    // tout réglage machine (HKLM) doit demander les droits administrateur
+                    assert!(s.hive == Hive::Hkcu || t.admin, "{}", t.id);
+                }
+            }
+        }
+    }
+}

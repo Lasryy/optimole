@@ -103,6 +103,10 @@ pub fn set(l: Lang) {
     let _ = std::fs::write(file(), l.code());
 }
 
+/// Verrou des tests qui changent la langue (la langue est globale, les tests tournent en parallèle).
+#[cfg(test)]
+pub static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Fixe la langue sans l'enregistrer (tests).
 pub fn set_for_tests(l: Lang) {
     LANG.store(l.id(), Ordering::Relaxed);
@@ -157,4 +161,34 @@ pub fn trf(fr: &'static str, en: &'static str, args: &[&dyn Display]) -> String 
 pub fn missing(l: Lang, english: &[&str]) -> Vec<String> {
     let t = table(l);
     english.iter().filter(|e| t.map(|t| !t.contains_key(*e)).unwrap_or(false)).map(|e| e.to_string()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn languages_and_fallbacks() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_for_tests(Lang::En);
+        assert_eq!(tr("Bonjour", "Hello"), "Hello");
+        assert_eq!(trf("{0} sur {1}", "{0} of {1}", &[&3, &7]), "3 of 7");
+        set_for_tests(Lang::Fr);
+        assert_eq!(trf("{0} sur {1}", "{0} of {1}", &[&3, &7]), "3 sur 7");
+        // texte inconnu d'un fichier de langue : retombe sur l'anglais
+        set_for_tests(Lang::De);
+        assert_eq!(tr("x", "Unknown text for tests"), "Unknown text for tests");
+        assert_eq!(tr("Nettoyage", "Cleaning"), "Bereinigung");
+        for l in Lang::ALL {
+            assert_eq!(Lang::from_code(l.code()), Some(l));
+            assert!(!l.native_name().is_empty());
+        }
+    }
+
+    #[test]
+    fn every_locale_file_parses() {
+        for l in [Lang::Es, Lang::De, Lang::Pt, Lang::It] {
+            assert!(table(l).unwrap().len() > 300, "{:?}", l);
+        }
+    }
 }

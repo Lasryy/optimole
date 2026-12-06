@@ -357,17 +357,6 @@ pub struct StartupPage {
 }
 
 /// Nom lisible de l'exécutable d'une commande de démarrage (sans le chemin).
-fn exe_name(cmd: &str) -> String {
-    let c = cmd.trim();
-    let path = if let Some(rest) = c.strip_prefix('"') { rest.split('"').next().unwrap_or(rest) } else {
-        let lower = c.to_lowercase();
-        match lower.find(".exe") {
-            Some(i) => &c[..i + 4],
-            None => c.split_whitespace().next().unwrap_or(c),
-        }
-    };
-    std::path::Path::new(path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())
-}
 
 pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
     if app.startup.entries.is_none() {
@@ -464,7 +453,7 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
                                 tag(ui, tr("Admin", "Admin"), pal.warn);
                             }
                         });
-                        ui.label(RichText::new(exe_name(&e.command)).size(12.5).color(pal.muted)).on_hover_text(&e.command);
+                        ui.label(RichText::new(startup::exe_name(&e.command)).size(12.5).color(pal.muted)).on_hover_text(&e.command);
                     });
                 }));
                 ui.add_space(12.0);

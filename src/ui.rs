@@ -178,9 +178,13 @@ mod tests {
     use super::*;
     #[test]
     fn formats_bytes_in_french() {
+        let _g = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         crate::i18n::set_for_tests(crate::i18n::Lang::Fr);
         assert_eq!(fmt_bytes(512), "512 o");
         assert_eq!(fmt_bytes(1536), "1,5 Ko");
         assert_eq!(fmt_bytes(5 * 1024 * 1024 * 1024), "5,0 Go");
+        crate::i18n::set_for_tests(crate::i18n::Lang::En);
+        assert_eq!(fmt_bytes(1536), "1.5 KB");
+        crate::i18n::set_for_tests(crate::i18n::Lang::Fr);
     }
 }
