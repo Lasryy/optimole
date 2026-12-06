@@ -372,3 +372,6 @@ not advised on laptops (no more hibernation)	no recomendado en portátiles (sin 
 this PC doesn't offer the “High performance” plan	este PC no ofrece el plan «Alto rendimiento»
 Process Lasso already manages power plans (left to Process Lasso)	Process Lasso ya gestiona los planes de energía (se deja a Process Lasso)
 Open the guide	Ver la guía
+Laptop plugged in: great for gaming, but battery life drops once unplugged	Portátil enchufado: perfecto para jugar, pero la autonomía bajará al desenchufarlo
+Managed by Process Lasso	Gestionado por Process Lasso
+Process Lasso already picks the power plan; OptiMole leaves it alone to avoid a conflict.	Process Lasso ya elige el plan de energía; OptiMole no lo toca para evitar conflictos.

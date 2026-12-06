@@ -259,7 +259,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.add_space(22.0);
             if sys::is_admin() {
-                ui.label(muted(tr("Toutes les fonctions sont disponibles.", "Every feature is available.")));
+                ui.add(egui::Label::new(muted(tr("Toutes les fonctions sont disponibles.", "Every feature is available."))).wrap());
             } else if link(ui, tr("Passer en administrateur", "Run as administrator")).clicked() {
                 if sys::relaunch_as_admin("") {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

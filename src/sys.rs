@@ -158,6 +158,13 @@ pub fn has_battery() -> bool {
     s.battery_flag != 128 && s.battery_flag != 255
 }
 
+/// true si l'ordinateur est branché sur secteur.
+pub fn on_ac_power() -> bool {
+    let mut s = SystemPowerStatus::default();
+    let ok = unsafe { GetSystemPowerStatus(&mut s) } != 0;
+    ok && s.ac_line_status == 1
+}
+
 /// Taille (octets) et nombre d'éléments de la corbeille, tous lecteurs.
 pub fn recycle_bin_info() -> Option<(u64, u64)> {
     let mut info = ShQueryRbInfo {

@@ -24,6 +24,7 @@ pub struct TunePage {
     results: Option<(Option<Result<String, String>>, ApplyResult)>,
     pub restore_point: bool,
     loaded: bool,
+    lasso: bool,
 }
 
 fn groups() -> [(&'static str, &'static [&'static str]); 4] {
@@ -56,6 +57,7 @@ impl TunePage {
         if !self.loaded && self.loading.is_none() {
             self.tweaks = optimize::catalog();
             self.restore_point = sys::is_admin();
+            self.lasso = optimize::process_lasso_running();
             self.loading = Some(Job::spawn(ctx, |_| optimize::catalog().iter().map(optimize::is_applied).collect()));
         }
     }
@@ -71,7 +73,7 @@ impl TunePage {
                     1 => t.recommended || t.gaming,
                     _ => t.recommended,
                 };
-                todo && allowed(t) && wanted
+                todo && allowed(t) && wanted && !(self.lasso && t.id == "power_high")
             })
             .collect();
     }
@@ -234,7 +236,8 @@ fn tweak_row(app: &mut App, ui: &mut egui::Ui, i: usize) {
     let pal = p();
     let t = &app.tune.tweaks[i];
     let (name, desc, warning, admin, after) = (t.name, t.desc, t.warning, t.admin, t.after);
-    let ok = allowed(t);
+    let lasso = app.tune.lasso && t.id == "power_high";
+    let ok = allowed(t) && !lasso;
     let applied = app.tune.states.get(i).copied().flatten() == Some(true);
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
@@ -252,23 +255,35 @@ fn tweak_row(app: &mut App, ui: &mut egui::Ui, i: usize) {
         });
         ui.add_space(10.0);
         ui.vertical(|ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(name).size(14.5).color(if ok || applied { pal.text } else { pal.muted }));
-                if applied {
-                    tag(ui, tr("Déjà actif", "Already on"), pal.good);
-                }
-                if admin && !sys::is_admin() && !applied {
-                    tag(ui, tr("Admin", "Admin"), pal.warn);
-                }
-                match after {
-                    After::Reboot => tag(ui, tr("Redémarrage", "Restart"), pal.muted),
-                    After::Logoff => tag(ui, tr("Reconnexion", "Sign-in"), pal.muted),
-                    After::Now => {}
-                }
-            });
+            ui.add(egui::Label::new(RichText::new(name).size(14.5).color(if ok || applied { pal.text } else { pal.muted })).wrap());
             ui.add(egui::Label::new(RichText::new(desc).size(12.5).color(pal.muted)).wrap());
-            if let Some(wn) = warning {
+            if lasso && !applied {
+                ui.add(egui::Label::new(RichText::new(tr(
+                    "Process Lasso choisit déjà le mode d'alimentation ; OptiMole ne le modifie pas pour éviter un conflit.",
+                    "Process Lasso already picks the power plan; OptiMole leaves it alone to avoid a conflict.",
+                )).size(12.5).color(pal.muted)).wrap());
+            } else if let Some(wn) = warning {
                 ui.add(egui::Label::new(RichText::new(wn).size(12.5).color(pal.warn)).wrap());
+            }
+            // étiquettes regroupées sur leur propre ligne, sous le texte
+            let has_tags = applied || lasso || (admin && !sys::is_admin()) || after != After::Now;
+            if has_tags {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    if applied {
+                        tag(ui, tr("Déjà actif", "Already on"), pal.good);
+                    } else if lasso {
+                        tag(ui, tr("Géré par Process Lasso", "Managed by Process Lasso"), pal.muted);
+                    } else if admin && !sys::is_admin() {
+                        tag(ui, tr("Admin", "Admin"), pal.warn);
+                    }
+                    match after {
+                        After::Reboot => tag(ui, tr("Redémarrage", "Restart"), pal.muted),
+                        After::Logoff => tag(ui, tr("Reconnexion", "Sign-in"), pal.muted),
+                        After::Now => {}
+                    }
+                });
             }
         });
     });

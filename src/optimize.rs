@@ -95,6 +95,15 @@ pub fn catalog() -> Vec<Tweak> {
     use Hive::*;
     use Val::*;
     let laptop = sys::has_battery();
+    let plugged = laptop && sys::on_ac_power();
+    let laptop_note = if plugged {
+        tr(
+            "PC portable branché : parfait pour jouer, mais l'autonomie baissera une fois débranché",
+            "Laptop plugged in: great for gaming, but battery life drops once unplugged",
+        )
+    } else {
+        tr("portable détecté : autonomie réduite sur batterie", "laptop detected: shorter battery life")
+    };
     vec![
         Tweak {
             id: "power_high",
@@ -104,7 +113,7 @@ pub fn catalog() -> Vec<Tweak> {
             after: After::Now,
             recommended: !laptop,
             gaming: !laptop,
-            warning: if laptop { Some(tr("portable détecté : autonomie réduite sur batterie", "laptop detected: shorter battery life")) } else { None },
+            warning: if laptop { Some(laptop_note) } else { None },
             action: Action::PowerHigh,
         },
         Tweak {
@@ -217,7 +226,7 @@ pub fn catalog() -> Vec<Tweak> {
             after: After::Reboot,
             recommended: false,
             gaming: !laptop,
-            warning: if laptop { Some(tr("portable : réduit l'autonomie", "laptop: shorter battery life")) } else { None },
+            warning: if laptop { Some(laptop_note) } else { None },
             action: Action::Reg(vec![reg(Hklm, r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", Dword(1))]),
         },
         Tweak {
@@ -341,7 +350,8 @@ fn active_scheme() -> Option<(String, String)> {
     Some((guid, out))
 }
 
-fn process_lasso_running() -> bool {
+/// Process Lasso gère lui-même les modes d'alimentation : OptiMole n'y touche pas.
+pub fn process_lasso_running() -> bool {
     let r = Running::snapshot();
     r.is_running("processgovernor") || r.is_running("processlasso")
 }
@@ -421,7 +431,16 @@ pub fn describe_changes(t: &Tweak) -> Vec<String> {
     }
 }
 
+/// Applique un réglage ; un échec est noté dans le journal avec sa raison.
 pub fn apply(t: &Tweak, store: &mut Store) -> Result<(), String> {
+    let r = apply_inner(t, store);
+    if let Err(e) = &r {
+        logx::log("ECHEC", &format!("{} ({}) : {e}", t.name, t.id));
+    }
+    r
+}
+
+fn apply_inner(t: &Tweak, store: &mut Store) -> Result<(), String> {
     if t.admin && !sys::is_admin() {
         return Err(tr("droits administrateur requis", "administrator rights required").into());
     }
