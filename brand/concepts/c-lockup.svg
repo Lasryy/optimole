@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 256">
+  <title>OptiMole</title>
+  <g transform="translate(0 -10)">
+  <!-- Griffes : trois griffes de taupe qui creusent ; leurs hauteurs dessinent un M et une courbe de performance. -->
+  <path fill="#000" d="M44 76 A24 24 0 0 1 92 76 L92 176 L68 208 L44 176 Z"/>
+  <path fill="#000" d="M104 116 A24 24 0 0 1 152 116 L152 176 L128 208 L104 176 Z"/>
+  <path fill="#000" d="M164 52 A24 24 0 0 1 212 52 L212 176 L188 208 L164 176 Z"/>
+  </g>
+  <text x="280" y="170" font-family="Bahnschrift" font-weight="600" font-size="120" fill="#000">OptiMole</text>
+</svg>

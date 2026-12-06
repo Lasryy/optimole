@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>OptiMole</title>
+  <g transform="translate(4 -12)">
+  <!-- O-taupe : un « O » épais dont le bord droit s'étire en museau pointu ; le nez est un point détaché. -->
+  <path fill="#000" fill-rule="evenodd" d="M146 60.6 L220 96 L189.8 172.4 A88 88 0 1 1 146 60.6 Z M108 112 A28 28 0 1 0 108 168 A28 28 0 1 0 108 112 Z"/>
+  <circle cx="233" cy="90" r="11" fill="#000"/>
+  </g>
+</svg>

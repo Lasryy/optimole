@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 256">
+  <title>OptiMole</title>
+  <rect width="1060" height="256" fill="#F2EDE4"/>
+  <g transform="translate(4 -12)">
+    <path fill="#2A241E" fill-rule="evenodd" d="M146 60.6 L220 96 L189.8 172.4 A88 88 0 1 1 146 60.6 Z M108 112 A28 28 0 1 0 108 168 A28 28 0 1 0 108 112 Z"/>
+    <circle cx="233" cy="90" r="11" fill="#B5562F"/>
+  </g>
+  <text x="284" y="168" font-family="Bahnschrift" font-weight="600" font-size="128" letter-spacing="-1" fill="#231F1A">OptiMole</text>
+</svg>

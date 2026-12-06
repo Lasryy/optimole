@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 256">
+  <title>OptiMole</title>
+  <g transform="translate(0 -24)">
+  <!-- Taupinière : la taupe sort de terre (dôme + museau), posée sur la ligne de sol. -->
+  <path fill="#000" fill-rule="evenodd" d="M28 176 A80 80 0 0 1 147 106.2 L222 149.5 L195.5 176 Z M150 131 A7 7 0 1 0 150 145 A7 7 0 1 0 150 131 Z"/>
+  <circle cx="233" cy="146" r="10" fill="#000"/>
+  <rect x="20" y="192" width="216" height="16" rx="8" fill="#000"/>
+  </g>
+  <text x="280" y="170" font-family="Bahnschrift" font-weight="600" font-size="120" fill="#000">OptiMole</text>
+</svg>
