@@ -4,8 +4,9 @@ use eframe::egui::{self, Color32, FontId, Layout, RichText};
 use std::collections::HashMap;
 
 use super::w::*;
-use super::{App, Job};
+use super::{pl, App, Job};
 use optimole::backup::{self, Store};
+use optimole::i18n::{tr, trf};
 use optimole::{logx, maintenance, sys};
 
 // ───────────────────────── Réparation ─────────────────────────
@@ -39,7 +40,7 @@ pub fn poll(app: &mut App, ctx: &egui::Context, now: f64) {
         let tasks = maintenance::tasks();
         match &r {
             Ok(m) => app.toast(m.clone(), p().good, now),
-            Err(_) => app.toast(format!("{} : terminé avec un avertissement", tasks[idx].name), p().warn, now),
+            Err(_) => app.toast(trf("{0} : terminé avec un avertissement", "{0}: finished with a warning", &[&tasks[idx].name]), p().warn, now),
         }
         app.repair.results.insert(idx, r);
         app.repair.running = None;
@@ -57,19 +58,31 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
     let since = app.page_since;
     let pal = p();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        super::page_header(ui, "05 · Réparation", "Réparer et entretenir", "Les outils officiels de Windows, pour les lenteurs, les saccades et les fichiers système abîmés.");
+        super::page_header(
+            ui,
+            &format!("05 · {}", tr("Réparation", "Repair")),
+            tr("Réparer et entretenir", "Repair and maintain"),
+            tr(
+                "Les outils officiels de Windows, pour les lenteurs, les saccades et les fichiers système abîmés.",
+                "Windows' own tools, for slowdowns, stutter and damaged system files.",
+            ),
+        );
 
         let quick: Vec<usize> = (0..tasks.len()).filter(|&i| tasks[i].quick && (!tasks[i].admin || sys::is_admin())).collect();
         stagger(ui, since, 0, |ui| {
             panel(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(ui.available_width() - 200.0);
-                        ui.label(RichText::new("Entretien rapide").font(FontId::new(20.0, display())).color(pal.text));
-                        ui.label(muted("Cache DNS, mémoire en veille, TRIM des SSD. Environ une minute, sans aucun risque."));
+                        ui.set_width(ui.available_width() - 220.0);
+                        ui.label(RichText::new(tr("Entretien rapide", "Quick care")).font(FontId::new(20.0, display())).color(pal.text));
+                        ui.add(egui::Label::new(muted(tr(
+                            "Cache DNS, mémoire en veille, TRIM des SSD. Environ une minute, sans aucun risque.",
+                            "DNS cache, standby memory, SSD TRIM. About a minute, with no risk at all.",
+                        )))
+                        .wrap());
                     });
                     ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                        if primary(ui, "Lancer l'entretien", !busy && !quick.is_empty()).clicked() {
+                        if primary(ui, tr("Lancer l'entretien", "Run quick care"), !busy && !quick.is_empty()).clicked() {
                             let mut q = quick.clone();
                             let first = q.remove(0);
                             app.repair.queue = q;
@@ -82,13 +95,13 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
         ui.add_space(30.0);
 
         stagger(ui, since, 1, |ui| {
-            overline(ui, "Outils");
+            overline(ui, tr("Outils", "Tools"));
             ui.add_space(6.0);
             rule(ui);
             for (i, t) in tasks.iter().enumerate() {
                 let allowed = !t.admin || sys::is_admin();
                 ui.add_space(14.0);
-                ui.horizontal(|ui| {
+                hover_row(ui, |ui| ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width() - 130.0);
                         ui.horizontal_wrapped(|ui| {
@@ -97,7 +110,7 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
                                 tag(ui, l, pal.muted);
                             }
                             if t.admin && !sys::is_admin() {
-                                tag(ui, "Admin", pal.warn);
+                                tag(ui, tr("Admin", "Admin"), pal.warn);
                             }
                         });
                         ui.add(egui::Label::new(muted(t.desc)).wrap());
@@ -105,14 +118,18 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
                     ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                         let running_this = matches!(&app.repair.running, Some((k, _)) if *k == i);
                         if running_this {
-                            ui.label(RichText::new("En cours").font(FontId::new(13.0, semibold())).color(pal.accent));
+                            ui.label(RichText::new(tr("En cours", "Running")).font(FontId::new(13.0, semibold())).color(pal.accent));
                         } else if app.repair.queue.contains(&i) {
-                            ui.label(muted("En attente"));
-                        } else if secondary(ui, "Lancer", allowed && !busy).clicked() {
-                            start(&mut app.repair, &ctx, i);
+                            ui.label(muted(tr("En attente", "Queued")));
+                        } else if allowed {
+                            if secondary(ui, tr("Lancer", "Run"), !busy).clicked() {
+                                start(&mut app.repair, &ctx, i);
+                            }
+                        } else {
+                            ui.label(RichText::new(tr("Mode admin requis", "Needs admin mode")).size(12.5).color(pal.muted));
                         }
                     });
-                });
+                }));
                 if let Some((k, j)) = &app.repair.running {
                     if *k == i {
                         let pr = j.prog();
@@ -162,26 +179,38 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
     let pal = p();
     let mut toast: Option<(String, Color32)> = None;
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        super::page_header(ui, "06 · Restauration", "Revenir en arrière", "Chaque réglage modifié par OptiMole a été sauvegardé. Remettez-le comme avant en un clic.");
+        super::page_header(
+            ui,
+            &format!("06 · {}", tr("Restauration", "Restore")),
+            tr("Revenir en arrière", "Go back"),
+            tr(
+                "Chaque réglage modifié par OptiMole a été sauvegardé. Remettez-le comme avant en un clic.",
+                "Every setting OptiMole changed was backed up. Put it back the way it was in one click.",
+            ),
+        );
         let store = app.restore.store.as_mut().unwrap();
 
         if store.entries.is_empty() {
             stagger(ui, since, 0, |ui| {
-                mole_scene(ui, 420.0, "restore_empty");
+                mole_scene(ui, 480.0, "restore_empty");
                 ui.add_space(6.0);
-                ui.label(RichText::new("Rien à annuler.").font(FontId::new(22.0, display())).color(pal.text));
-                ui.add(egui::Label::new(muted("Quand vous appliquerez des optimisations, chacune apparaîtra ici avec un bouton pour la défaire.")).wrap());
+                ui.label(RichText::new(tr("Rien à annuler.", "Nothing to undo.")).font(FontId::new(22.0, display())).color(pal.text));
+                ui.add(egui::Label::new(muted(tr(
+                    "Quand vous appliquerez des optimisations, chacune apparaîtra ici avec un bouton pour la défaire.",
+                    "When you apply settings, each one will show up here with a button to undo it.",
+                )))
+                .wrap());
             });
         } else {
             let ids: Vec<String> = store.entries.keys().cloned().collect();
             stagger(ui, since, 0, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(format!("{}", ids.len())).font(FontId::new(52.0, display_light())).color(pal.text));
-                        ui.label(muted("modification(s) annulable(s). Un redémarrage garantit le retour à l'origine."));
+                        ui.label(RichText::new(pl(ids.len(), "modification annulable", "modifications annulables", "change you can undo", "changes you can undo")).font(FontId::new(22.0, display())).color(pal.text));
+                        ui.label(muted(tr("Un redémarrage garantit le retour à l'origine.", "A restart makes sure the original values are back.")));
                     });
                     ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                        if secondary(ui, "Tout restaurer", true).clicked() {
+                        if secondary(ui, tr("Tout restaurer", "Restore everything"), true).clicked() {
                             let mut errs = 0;
                             for id in &ids {
                                 let e = store.entries[id].clone();
@@ -194,9 +223,9 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
                             }
                             let _ = store.save();
                             toast = Some(if errs == 0 {
-                                ("Tous les réglages d'origine sont rétablis".into(), pal.good)
+                                (tr("Tous les réglages d'origine sont rétablis", "Every original setting is back").to_string(), pal.good)
                             } else {
-                                (format!("{errs} élément(s) demandent le mode administrateur"), pal.warn)
+                                (trf("{0} élément(s) demandent le mode administrateur", "{0} item(s) need administrator mode", &[&errs]), pal.warn)
                             });
                         }
                     });
@@ -204,32 +233,32 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
             });
             ui.add_space(26.0);
             stagger(ui, since, 1, |ui| {
-                overline(ui, "Modifications");
+                overline(ui, tr("Modifications", "Changes"));
                 ui.add_space(6.0);
                 rule(ui);
                 for id in &ids {
                     let Some(e) = store.entries.get(id).cloned() else { continue };
                     ui.add_space(12.0);
-                    ui.horizontal(|ui| {
+                    hover_row(ui, |ui| ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.set_width(ui.available_width() - 140.0);
                             ui.label(body(&e.name));
-                            ui.label(RichText::new(format!("Modifié le {}", e.applied_at)).font(FontId::new(12.0, num())).color(pal.faint));
+                            ui.label(RichText::new(trf("Modifié le {0}", "Changed on {0}", &[&e.applied_at])).font(FontId::new(12.0, num())).color(pal.muted));
                         });
                         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                            if secondary(ui, "Restaurer", true).clicked() {
+                            if secondary(ui, tr("Restaurer", "Restore"), true).clicked() {
                                 let errs = backup::restore_entry(&e);
                                 if errs.is_empty() {
                                     logx::log("RESTAURATION", &e.name);
                                     store.entries.remove(id);
                                     let _ = store.save();
-                                    toast = Some((format!("Rétabli : {}", e.name), pal.good));
+                                    toast = Some((trf("Rétabli : {0}", "Restored: {0}", &[&e.name]), pal.good));
                                 } else {
                                     toast = Some((errs.join(" ; "), pal.warn));
                                 }
                             }
                         });
-                    });
+                    }));
                     ui.add_space(12.0);
                     rule(ui);
                 }
@@ -237,7 +266,7 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
         }
 
         ui.add_space(26.0);
-        if link(ui, "Ouvrir le dossier des journaux").clicked() {
+        if link(ui, tr("Ouvrir le dossier des journaux", "Open the logs folder")).clicked() {
             let _ = std::process::Command::new(sys::windir().join("explorer.exe")).arg(logx::data_dir()).spawn();
         }
         ui.add_space(40.0);

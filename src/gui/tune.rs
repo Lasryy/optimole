@@ -3,8 +3,9 @@
 use eframe::egui::{self, Color32, FontId, Frame, Layout, Margin, RichText};
 
 use super::w::*;
-use super::{App, Job};
+use super::{pl, App, Job};
 use optimole::backup::{Hive, Store};
+use optimole::i18n::{tr, trf};
 use optimole::optimize::{self, After, Tweak};
 use optimole::{maintenance, startup, sys};
 
@@ -25,18 +26,22 @@ pub struct TunePage {
     loaded: bool,
 }
 
-const GROUPS: [(&str, &[&str]); 4] = [
-    ("Jeux et fluidité", &["game_mode", "game_dvr_off", "mm_gaming", "hags", "mouse_accel_off", "do_lan_only"]),
-    ("Réactivité de Windows", &["menu_delay", "animations_off", "transparency_off", "startup_delay_off"]),
-    ("Arrière-plan et vie privée", &["ads_off", "privacy_ads", "background_apps_off", "edge_background_off", "widgets_off", "power_throttling_off"]),
-    ("Énergie et disque", &["power_high", "hibernate_off"]),
-];
+fn groups() -> [(&'static str, &'static [&'static str]); 4] {
+    [
+        (tr("Jeux et fluidité", "Gaming and smoothness"), &["game_mode", "game_dvr_off", "mm_gaming", "hags", "mouse_accel_off", "do_lan_only"]),
+        (tr("Réactivité de Windows", "Windows responsiveness"), &["menu_delay", "animations_off", "transparency_off", "startup_delay_off"]),
+        (tr("Arrière-plan et vie privée", "Background and privacy"), &["ads_off", "privacy_ads", "background_apps_off", "edge_background_off", "widgets_off", "power_throttling_off"]),
+        (tr("Énergie et disque", "Power and disk"), &["power_high", "hibernate_off"]),
+    ]
+}
 
-const PROFILES: [&str; 3] = [
-    "Des réglages sûrs, utiles sur tous les PC. Le bon choix si vous hésitez.",
-    "Le profil Recommandé, plus ce qui améliore FPS, latence et ping en jeu.",
-    "Vous choisissez chaque réglage vous-même.",
-];
+fn profile_note(i: usize) -> &'static str {
+    match i {
+        0 => tr("Des réglages sûrs, utiles sur tous les PC. Le bon choix si vous hésitez.", "Safe settings that help on every PC. The right pick if you're unsure."),
+        1 => tr("Le profil Recommandé, plus ce qui améliore FPS, latence et ping en jeu.", "The Recommended profile, plus what improves FPS, latency and ping in games."),
+        _ => tr("Vous choisissez chaque réglage vous-même.", "You choose each setting yourself."),
+    }
+}
 
 fn allowed(t: &Tweak) -> bool {
     !t.admin || sys::is_admin()
@@ -94,7 +99,7 @@ pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
         app.tune.results = Some(r);
         app.tune.loaded = false;
         app.diag = None;
-        app.toast(format!("{ok} réglage(s) appliqué(s)"), p().good, now);
+        app.toast(pl(ok, "réglage appliqué", "réglages appliqués", "setting applied", "settings applied"), p().good, now);
     }
 }
 
@@ -110,11 +115,19 @@ pub fn show_optimize(app: &mut App, ui: &mut egui::Ui, _now: f64) {
     }
 
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        super::page_header(ui, "03 · Optimisation", "Régler Windows", "Des réglages éprouvés, sauvegardés avant chaque modification et annulables à tout moment.");
+        super::page_header(
+            ui,
+            &format!("03 · {}", tr("Optimisation", "Tuning")),
+            tr("Régler Windows", "Tune Windows"),
+            tr(
+                "Des réglages éprouvés, sauvegardés avant chaque modification et annulables à tout moment.",
+                "Proven settings, backed up before each change and reversible at any time.",
+            ),
+        );
 
         if let Some(j) = &app.tune.applying {
             let pr = j.prog();
-            ui.label(strong("Application des réglages"));
+            ui.label(strong(tr("Application des réglages", "Applying settings")));
             ui.label(muted(pr.text));
             ui.add_space(12.0);
             tunnel(ui, pr.frac, "apply");
@@ -123,9 +136,9 @@ pub fn show_optimize(app: &mut App, ui: &mut egui::Ui, _now: f64) {
 
         if let Some((rp, res)) = app.tune.results.clone() {
             let ok = res.iter().filter(|x| x.1.is_ok()).count();
-            overline(ui, "Terminé");
-            ui.label(RichText::new(format!("{ok} réglage(s) appliqué(s)")).font(FontId::new(40.0, display_light())).color(pal.text));
-            ui.label(muted("Tout est annulable depuis « Restauration »."));
+            overline(ui, tr("Terminé", "Done"));
+            ui.label(RichText::new(pl(ok, "réglage appliqué", "réglages appliqués", "setting applied", "settings applied")).font(FontId::new(40.0, display_light())).color(pal.text));
+            ui.label(muted(tr("Tout est annulable depuis « Restauration ».", "Everything can be undone from “Restore”.")));
             ui.add_space(18.0);
             if let Some(r) = &rp {
                 match r {
@@ -144,43 +157,50 @@ pub fn show_optimize(app: &mut App, ui: &mut egui::Ui, _now: f64) {
             if reboot || logoff {
                 ui.add_space(14.0);
                 ui.label(strong(if reboot {
-                    "Redémarrez le PC pour que tous les réglages prennent effet."
+                    tr("Redémarrez le PC pour que tous les réglages prennent effet.", "Restart the PC for every setting to take effect.")
                 } else {
-                    "Déconnectez-vous puis reconnectez-vous pour finaliser."
+                    tr("Déconnectez-vous puis reconnectez-vous pour finaliser.", "Sign out and back in to finish.")
                 }));
             }
             ui.add_space(18.0);
-            if secondary(ui, "Continuer", true).clicked() {
+            if secondary(ui, tr("Continuer", "Continue"), true).clicked() {
                 app.tune.results = None;
             }
             return;
         }
 
         let mut prof = app.tune.profile;
-        if tabs(ui, "profile", &["Recommandé", "Gaming", "Personnalisé"], &mut prof) {
+        if tabs(ui, "profile", &[tr("Recommandé", "Recommended"), "Gaming", tr("Personnalisé", "Custom")], &mut prof) {
             app.tune.profile = prof;
             app.tune.apply_profile();
         }
         ui.add_space(10.0);
-        ui.label(muted(PROFILES[app.tune.profile]));
+        ui.label(muted(profile_note(app.tune.profile)));
         ui.add_space(26.0);
 
         if app.tune.loading.is_some() {
-            ui.label(muted("Lecture de la configuration actuelle…"));
+            ui.label(muted(tr("Lecture de la configuration actuelle…", "Reading the current configuration…")));
             ui.add_space(8.0);
             tunnel(ui, None, "load");
+            ui.add_space(22.0);
+            skeleton(ui, 5);
             return;
         }
 
         if !sys::is_admin() {
             ui.horizontal(|ui| {
-                mark(ui, pal.warn);
-                ui.label(RichText::new("Les réglages marqués ADMIN demandent le mode administrateur (en bas à gauche).").size(13.0).color(pal.muted));
+                tag(ui, tr("Admin", "Admin"), pal.warn);
+                ui.label(RichText::new(tr(
+                    "Ces réglages demandent le mode administrateur (en bas à gauche).",
+                    "These settings need administrator mode (bottom left).",
+                ))
+                .size(13.0)
+                .color(pal.muted));
             });
             ui.add_space(18.0);
         }
 
-        for (k, (gname, ids)) in GROUPS.iter().enumerate() {
+        for (k, (gname, ids)) in groups().iter().enumerate() {
             let idx: Vec<usize> = ids.iter().filter_map(|id| app.tune.tweaks.iter().position(|t| t.id == *id)).collect();
             if idx.is_empty() {
                 continue;
@@ -191,7 +211,7 @@ pub fn show_optimize(app: &mut App, ui: &mut egui::Ui, _now: f64) {
                 rule(ui);
                 for &i in &idx {
                     ui.add_space(12.0);
-                    tweak_row(app, ui, i);
+                    hover_row(ui, |ui| tweak_row(app, ui, i));
                     ui.add_space(12.0);
                     rule(ui);
                 }
@@ -235,14 +255,14 @@ fn tweak_row(app: &mut App, ui: &mut egui::Ui, i: usize) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(name).size(14.5).color(if ok || applied { pal.text } else { pal.muted }));
                 if applied {
-                    tag(ui, "Déjà actif", pal.good);
+                    tag(ui, tr("Déjà actif", "Already on"), pal.good);
                 }
                 if admin && !sys::is_admin() && !applied {
-                    tag(ui, "Admin", pal.warn);
+                    tag(ui, tr("Admin", "Admin"), pal.warn);
                 }
                 match after {
-                    After::Reboot => tag(ui, "Redémarrage", pal.muted),
-                    After::Logoff => tag(ui, "Reconnexion", pal.muted),
+                    After::Reboot => tag(ui, tr("Redémarrage", "Restart"), pal.muted),
+                    After::Logoff => tag(ui, tr("Reconnexion", "Sign-in"), pal.muted),
                     After::Now => {}
                 }
             });
@@ -260,36 +280,43 @@ fn optimize_side(app: &mut App, ui: &mut egui::Ui) {
     let active = app.tune.states.iter().filter(|s| **s == Some(true)).count();
     let ctx = ui.ctx().clone();
     egui::Panel::right("opt_side")
-        .exact_size(270.0)
+        .exact_size(272.0)
         .resizable(false)
-        .frame(Frame::new().inner_margin(Margin { left: 32, right: 0, top: 96, bottom: 0 }))
+        .frame(Frame::new().inner_margin(Margin { left: 36, right: 0, top: 6, bottom: 0 }))
         .show(ui, |ui| {
-            overline(ui, "À appliquer");
-            ui.label(RichText::new(format!("{n}")).font(FontId::new(52.0, display_light())).color(pal.text));
-            ui.label(muted(format!("réglage(s) · {active} déjà actif(s)")));
+            overline(ui, tr("À appliquer", "Ready to apply"));
+            ui.add_space(4.0);
+            ui.label(RichText::new(pl(n, "réglage", "réglages", "setting", "settings")).font(FontId::new(28.0, display())).color(pal.text));
+            ui.label(muted(pl(active, "déjà actif", "déjà actifs", "already on", "already on")));
             ui.add_space(22.0);
             if sys::is_admin() {
                 ui.horizontal(|ui| {
                     toggle(ui, &mut app.tune.restore_point, true);
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Point de restauration avant").size(13.0).color(pal.muted));
+                    ui.label(RichText::new(tr("Point de restauration avant", "Restore point first")).size(13.0).color(pal.muted));
                 });
                 ui.add_space(18.0);
             }
-            if primary_big(ui, "Appliquer", n > 0).clicked() {
+            if primary_big(ui, tr("Appliquer", "Apply"), n > 0).clicked() {
                 let ids: Vec<&'static str> = app.tune.tweaks.iter().zip(&app.tune.sel).filter(|(_, s)| **s).map(|(t, _)| t.id).collect();
                 let rp = app.tune.restore_point && sys::is_admin();
                 app.tune.applying = Some(Job::spawn(&ctx, move |rep| apply_tweaks(&ids, rp, &rep)));
             }
             ui.add_space(14.0);
-            ui.add(egui::Label::new(RichText::new("Chaque valeur d'origine est sauvegardée avant d'être modifiée.").size(12.0).color(pal.faint)).wrap());
+            ui.add(egui::Label::new(RichText::new(tr(
+                "Chaque valeur d'origine est sauvegardée avant d'être modifiée.",
+                "Every original value is backed up before it's changed.",
+            ))
+            .size(12.5)
+            .color(pal.muted))
+            .wrap());
         });
 }
 
 /// Applique des réglages (utilisé aussi par l'optimisation en 1 clic).
 pub fn apply_tweaks(ids: &[&'static str], restore_point: bool, rep: &super::Reporter) -> (Option<Result<String, String>>, ApplyResult) {
     let rp = if restore_point {
-        rep.set(0, None, "Création d'un point de restauration système…");
+        rep.set(0, None, tr("Création d'un point de restauration système…", "Creating a system restore point…"));
         Some(maintenance::restore_point())
     } else {
         None
@@ -303,7 +330,7 @@ pub fn apply_tweaks(ids: &[&'static str], restore_point: bool, rep: &super::Repo
             out.push((t.name.to_string(), optimize::apply(t, &mut store), t.after));
         }
     }
-    rep.set(0, Some(1.0), "Terminé");
+    rep.set(0, Some(1.0), tr("Terminé", "Done"));
     (rp, out)
 }
 
@@ -312,6 +339,19 @@ pub fn apply_tweaks(ids: &[&'static str], restore_point: bool, rep: &super::Repo
 #[derive(Default)]
 pub struct StartupPage {
     entries: Option<Vec<startup::StartupEntry>>,
+}
+
+/// Nom lisible de l'exécutable d'une commande de démarrage (sans le chemin).
+fn exe_name(cmd: &str) -> String {
+    let c = cmd.trim();
+    let path = if let Some(rest) = c.strip_prefix('"') { rest.split('"').next().unwrap_or(rest) } else {
+        let lower = c.to_lowercase();
+        match lower.find(".exe") {
+            Some(i) => &c[..i + 4],
+            None => c.split_whitespace().next().unwrap_or(c),
+        }
+    };
+    std::path::Path::new(path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string())
 }
 
 pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
@@ -325,9 +365,12 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         super::page_header(
             ui,
-            "04 · Démarrage",
-            "Alléger le démarrage",
-            "Chaque programme en moins, c'est un Windows qui démarre plus vite et plus de mémoire libre. Rien n'est désinstallé.",
+            &format!("04 · {}", tr("Démarrage", "Startup")),
+            tr("Alléger le démarrage", "Lighten startup"),
+            tr(
+                "Chaque programme en moins, c'est un Windows qui démarre plus vite et plus de mémoire libre. Rien n'est désinstallé.",
+                "Every program you drop means a faster Windows startup and more free memory. Nothing is uninstalled.",
+            ),
         );
         let entries = app.startup.entries.as_mut().unwrap();
         let active = entries.iter().filter(|e| e.enabled).count();
@@ -337,12 +380,16 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
         stagger(ui, since, 0, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(format!("{active}")).font(FontId::new(52.0, display_light())).color(pal.text));
-                    ui.label(muted(format!("programme(s) lancé(s) au démarrage, sur {} trouvés", entries.len())));
+                    ui.label(RichText::new(trf("{0} sur {1} se lancent au démarrage", "{0} of {1} launch at startup", &[&active, &entries.len()])).font(FontId::new(22.0, display())).color(pal.text));
+                    ui.label(muted(tr(
+                        "Réactivables à tout moment, ici ou dans le Gestionnaire des tâches.",
+                        "You can turn them back on anytime, here or in Task Manager.",
+                    )));
                 });
                 if !suggested.is_empty() {
                     ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                        if primary(ui, &format!("Désactiver les {} suggestions", suggested.len()), true).clicked() {
+                        let label = trf("Désactiver les {0} inutiles", "Turn off the {0} unneeded", &[&suggested.len()]);
+                        if primary(ui, &label, true).clicked() {
                             let mut store = Store::load();
                             let mut n = 0;
                             for &i in &suggested {
@@ -351,7 +398,7 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
                                     n += 1;
                                 }
                             }
-                            toast = Some((format!("{n} programme(s) ne se lanceront plus au démarrage"), pal.good));
+                            toast = Some((pl(n, "programme désactivé au démarrage", "programmes désactivés au démarrage", "program turned off at startup", "programs turned off at startup"), pal.good));
                         }
                     });
                 }
@@ -360,14 +407,14 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
         ui.add_space(26.0);
 
         stagger(ui, since, 1, |ui| {
-            overline(ui, "Programmes");
+            overline(ui, tr("Programmes", "Programs"));
             ui.add_space(6.0);
             rule(ui);
             for i in 0..entries.len() {
                 let editable = can_edit(&entries[i]);
                 let e = &mut entries[i];
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
+                hover_row(ui, |ui| ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.add_space(2.0);
                         let mut on = e.enabled;
@@ -377,7 +424,11 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
                                 Ok(()) => {
                                     e.enabled = on;
                                     toast = Some((
-                                        if on { format!("{} se lancera au démarrage", e.name) } else { format!("{} ne se lancera plus au démarrage", e.name) },
+                                        if on {
+                                            trf("{0} se lancera au démarrage", "{0} will launch at startup", &[&e.name])
+                                        } else {
+                                            trf("{0} ne se lancera plus au démarrage", "{0} won't launch at startup anymore", &[&e.name])
+                                        },
                                         pal.good,
                                     ));
                                 }
@@ -390,18 +441,17 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(&e.name).size(14.5).color(pal.text));
                             if e.essential {
-                                tag(ui, "Système · conservé", pal.muted);
+                                tag(ui, tr("Système · conservé", "System · kept"), pal.muted);
                             } else if e.enabled && e.suggested_off {
-                                tag(ui, "Inutile au démarrage", pal.clay);
+                                tag(ui, tr("Inutile au démarrage", "Not needed at startup"), pal.clay);
                             }
                             if !e.essential && e.hive == Hive::Hklm && !sys::is_admin() {
-                                tag(ui, "Admin", pal.warn);
+                                tag(ui, tr("Admin", "Admin"), pal.warn);
                             }
                         });
-                        let cmd: String = if e.command.chars().count() > 110 { format!("{}…", e.command.chars().take(110).collect::<String>()) } else { e.command.clone() };
-                        ui.label(RichText::new(cmd).size(12.0).color(pal.faint));
+                        ui.label(RichText::new(exe_name(&e.command)).size(12.5).color(pal.muted)).on_hover_text(&e.command);
                     });
-                });
+                }));
                 ui.add_space(12.0);
                 rule(ui);
             }

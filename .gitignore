@@ -2,3 +2,4 @@ target/
 *.exe
 *.tmp
 *.bmp
+tools/english_strings.txt

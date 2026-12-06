@@ -5,6 +5,7 @@ mod clean;
 mod home;
 mod oneclick;
 mod shots;
+mod tour;
 mod tune;
 pub mod w;
 
@@ -14,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use optimole::diagnose::{self, Goto, Report};
+use optimole::i18n::{self, tr, Lang};
 use optimole::sys;
 use w::*;
 
@@ -76,6 +78,12 @@ impl<T: Send + 'static> Job<T> {
     }
 }
 
+/// « 1 réglage » / « 3 réglages » dans la langue courante.
+pub fn pl(n: usize, one_fr: &'static str, many_fr: &'static str, one_en: &'static str, many_en: &'static str) -> String {
+    let w = if n == 1 { tr(one_fr, one_en) } else { tr(many_fr, many_en) };
+    format!("{n} {w}")
+}
+
 // ───────────── Application ─────────────
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -117,6 +125,10 @@ pub struct App {
     pub repair: care::RepairPage,
     pub restore: care::RestorePage,
     pub oneclick: oneclick::OneClick,
+    /// Étape de la visite guidée en cours (None = masquée).
+    pub tour: Option<usize>,
+    /// Instant du dernier changement de langue (fondu de l'interface) ; < 0 = à dater.
+    lang_since: f64,
     toast: Option<Toast>,
     shots: Option<shots::Shots>,
 }
@@ -125,6 +137,13 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         setup_fonts(&cc.egui_ctx);
         setup_style(&cc.egui_ctx);
+        set_reduced_motion(!sys::animations_enabled());
+        if reduced_motion() {
+            cc.egui_ctx.all_styles_mut(|s| s.animation_time = 0.0);
+        }
+        // Langue déterminée avant toute tâche en arrière-plan.
+        let _ = i18n::current();
+        let shots = shots::Shots::from_env();
         let mut app = App {
             page: Page::Home,
             page_since: 0.0,
@@ -136,21 +155,11 @@ impl App {
             repair: Default::default(),
             restore: Default::default(),
             oneclick: Default::default(),
+            tour: if tour::should_show() && shots.is_none() { Some(0) } else { None },
+            lang_since: -10.0,
             toast: None,
-            shots: shots::Shots::from_env(),
+            shots,
         };
-        // Pages de démonstration (captures d'écran) : OPTIMOLE_PAGE=clean|optimize|…
-        if let Ok(pg) = std::env::var("OPTIMOLE_PAGE") {
-            app.page = match pg.as_str() {
-                "clean" => Page::Clean,
-                "optimize" => Page::Optimize,
-                "startup" => Page::Startup,
-                "repair" => Page::Repair,
-                "restore" => Page::Restore,
-                "oneclick" => Page::OneClick,
-                _ => Page::Home,
-            };
-        }
         app.start_diag(&cc.egui_ctx);
         app
     }
@@ -159,6 +168,21 @@ impl App {
         if self.diag_job.is_none() {
             self.diag_job = Some(Job::spawn(ctx, |_| diagnose::collect()));
         }
+    }
+
+    /// Change la langue et recharge tout ce qui contient du texte calculé.
+    pub fn set_lang(&mut self, l: Lang) {
+        if i18n::current() == l {
+            return;
+        }
+        i18n::set(l);
+        self.lang_since = -1.0;
+        self.diag = None;
+        self.diag_job = None;
+        self.clean = Default::default();
+        self.tune = Default::default();
+        self.startup = Default::default();
+        self.oneclick = Default::default();
     }
 
     pub fn go(&mut self, page: Page, now: f64) {
@@ -172,68 +196,117 @@ impl App {
         self.toast = Some(Toast { text: text.into(), color, until: now + 3.5 });
     }
 
-    fn poll_jobs(&mut self) {
+    fn poll_jobs(&mut self, ctx: &egui::Context) {
         if let Some(j) = &mut self.diag_job {
             if let Some(r) = j.poll() {
                 self.diag = Some(r);
                 self.diag_job = None;
             }
         }
+        if self.diag.is_none() && self.diag_job.is_none() && self.page == Page::Home {
+            self.start_diag(ctx);
+        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui, now: f64) {
         let pal = p();
-        ui.add_space(26.0);
+        ui.add_space(28.0);
         ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            logo(ui, 30.0);
+            ui.add_space(6.0);
+            logo(ui, 28.0);
             ui.add_space(2.0);
             ui.label(RichText::new("OptiMole").font(FontId::new(21.0, display())).color(pal.text));
         });
-        ui.add_space(34.0);
+        ui.add_space(36.0);
 
         let items = [
-            (Page::Home, "Vue d'ensemble"),
-            (Page::Clean, "Nettoyage"),
-            (Page::Optimize, "Optimisation"),
-            (Page::Startup, "Démarrage"),
-            (Page::Repair, "Réparation"),
-            (Page::Restore, "Restauration"),
+            (Page::Home, tr("Vue d'ensemble", "Overview")),
+            (Page::Clean, tr("Nettoyage", "Cleaning")),
+            (Page::Optimize, tr("Optimisation", "Tuning")),
+            (Page::Startup, tr("Démarrage", "Startup")),
+            (Page::Repair, tr("Réparation", "Repair")),
+            (Page::Restore, tr("Restauration", "Restore")),
         ];
+        let mut rects = Vec::new();
+        let mut sel_idx = 0usize;
         for (i, (page, label)) in items.iter().enumerate() {
             let selected = self.page == *page || (*page == Page::Home && self.page == Page::OneClick);
-            if nav_item(ui, i + 1, label, selected).clicked() {
+            if selected {
+                sel_idx = i;
+            }
+            let r = nav_item(ui, i + 1, label, selected);
+            rects.push(r.rect);
+            if r.clicked() {
                 self.go(*page, now);
             }
         }
+        // repère argile qui glisse d'une rubrique à l'autre
+        if let Some(r) = rects.get(sel_idx) {
+            let y = if reduced_motion() { r.center().y } else { ui.ctx().animate_value_with_time(egui::Id::new("nav-mark"), r.center().y, 0.28) };
+            ui.painter().rect_filled(egui::Rect::from_center_size(pos2(r.min.x + 1.5, y), vec2(3.0, 18.0)), CornerRadius::same(1), pal.clay);
+        }
 
         let h = ui.available_height();
-        ui.add_space((h - 92.0).max(10.0));
+        ui.add_space((h - 210.0).max(10.0));
         rule(ui);
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.add_space(4.0);
             let col = if sys::is_admin() { pal.good } else { pal.warn };
             mark(ui, col);
-            ui.label(RichText::new(if sys::is_admin() { "Mode administrateur" } else { "Mode limité" }).size(13.0).color(pal.text));
+            ui.label(RichText::new(if sys::is_admin() { tr("Mode administrateur", "Administrator mode") } else { tr("Mode limité", "Limited mode") }).size(13.0).color(pal.text));
         });
-        if sys::is_admin() {
-            ui.horizontal(|ui| {
-                ui.add_space(22.0);
-                ui.label(muted("Toutes les fonctions sont disponibles."));
-            });
-        } else {
-            ui.horizontal(|ui| {
-                ui.add_space(22.0);
-                if link(ui, "Passer en administrateur").clicked() {
-                    if sys::relaunch_as_admin("") {
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                    } else {
-                        self.toast("Élévation annulée.", pal.warn, now);
-                    }
+        ui.horizontal(|ui| {
+            ui.add_space(22.0);
+            if sys::is_admin() {
+                ui.label(muted(tr("Toutes les fonctions sont disponibles.", "Every feature is available.")));
+            } else if link(ui, tr("Passer en administrateur", "Run as administrator")).clicked() {
+                if sys::relaunch_as_admin("") {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                } else {
+                    self.toast(tr("Élévation annulée.", "Elevation cancelled."), pal.warn, now);
                 }
-            });
-        }
+            }
+        });
+        ui.add_space(16.0);
+        // langues : codes cliquables, la langue courante en argile
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(4.0);
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let cur = i18n::current();
+            let mut chosen = None;
+            let mut sel_rect = None;
+            for l in Lang::ALL {
+                let sel = l == cur;
+                let g = ui.painter().layout_no_wrap(l.code().to_uppercase(), FontId::new(12.5, num()), pal.text);
+                let (r, resp) = ui.allocate_exact_size(g.size() + vec2(0.0, 4.0), Sense::click());
+                let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+                let col = if sel { pal.clay } else { lerp_color(pal.muted, pal.text, h) };
+                ui.painter().galley(r.min, g, col);
+                if sel {
+                    sel_rect = Some(r);
+                }
+                if resp.on_hover_text(l.native_name()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    chosen = Some(l);
+                }
+            }
+            // soulignement argile qui glisse vers la langue choisie
+            if let Some(r) = sel_rect {
+                let x = ui.ctx().animate_value_with_time(egui::Id::new("lang-u-x"), r.min.x, 0.25);
+                let w = ui.ctx().animate_value_with_time(egui::Id::new("lang-u-w"), r.width(), 0.25);
+                ui.painter().hline(x..=x + w, r.max.y, Stroke::new(1.5, pal.clay));
+            }
+            if let Some(l) = chosen {
+                self.set_lang(l);
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            if link(ui, tr("Revoir le guide", "Open the guide")).clicked() {
+                self.tour = Some(1);
+            }
+        });
     }
 
     fn draw_toast(&mut self, ctx: &egui::Context, now: f64) {
@@ -243,22 +316,27 @@ impl App {
             return;
         }
         let fade = ((t.until - now) / 0.4).clamp(0.0, 1.0) as f32;
+        // entrée : monte de 16 px en 250 ms
+        let age = (now - (t.until - 3.5)) as f32;
+        let rise = if reduced_motion() { 0.0 } else { (1.0 - ease_out((age / 0.25).clamp(0.0, 1.0))) * 16.0 };
         let (text, color) = (t.text.clone(), t.color);
         let pal = p();
         egui::Area::new(egui::Id::new("toast"))
-            .anchor(Align2::RIGHT_BOTTOM, vec2(-28.0, -28.0))
+            .anchor(Align2::RIGHT_BOTTOM, vec2(-28.0, -28.0 + rise))
             .order(egui::Order::Foreground)
             .interactable(false)
             .show(ctx, |ui| {
                 ui.multiply_opacity(fade);
                 Frame::new()
-                    .fill(pal.text)
+                    .fill(pal.surface)
+                    .stroke(Stroke::new(1.0, pal.line))
                     .corner_radius(CornerRadius::same(8))
                     .inner_margin(Margin::symmetric(16, 11))
+                    .shadow(eframe::epaint::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(40) })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             mark(ui, color);
-                            ui.label(RichText::new(text).size(14.0).color(pal.bg));
+                            ui.label(RichText::new(text).size(14.0).color(pal.text));
                         });
                     });
             });
@@ -274,9 +352,6 @@ fn nav_item(ui: &mut egui::Ui, n: usize, label: &str, selected: bool) -> egui::R
     let sel = ease_out(ui.ctx().animate_bool_with_time(resp.id.with("s"), selected, 0.2));
     let pal = p();
     let painter = ui.painter();
-    if sel > 0.01 {
-        painter.rect_filled(egui::Rect::from_min_size(pos2(rect.min.x, rect.center().y - 9.0), vec2(3.0 * sel, 18.0)), CornerRadius::same(1), pal.clay);
-    }
     let x = rect.min.x + 14.0 + 4.0 * hover * (1.0 - sel);
     painter.text(pos2(x, rect.center().y), Align2::LEFT_CENTER, format!("{n:02}"), FontId::new(11.5, num()), lerp_color(pal.faint, pal.clay, sel));
     let col = lerp_color(lerp_color(pal.muted, pal.text, hover), pal.text, sel);
@@ -290,27 +365,51 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         set_dark(ctx.theme() == egui::Theme::Dark);
         let pal = p();
-        self.poll_jobs();
+        self.poll_jobs(&ctx);
         clean::poll(self, &ctx, now);
         tune::poll(self, &ctx, now);
         care::poll(self, &ctx, now);
         oneclick::poll(self, &ctx, now);
         shots::step(self, &ctx, now);
 
+        // Changement de langue : l'interface s'estompe et revient (350 ms), les sections remontent en cascade.
+        if self.lang_since == -1.0 {
+            self.lang_since = now;
+            self.page_since = now;
+        }
+        // opacité du contenu juste après un changement de langue (les fonds ne bougent pas)
+        let lang_fade = if reduced_motion() {
+            1.0
+        } else {
+            let t = (((now - self.lang_since) / 0.3) as f32).clamp(0.0, 1.0);
+            if t < 1.0 {
+                ui.ctx().request_repaint();
+            }
+            0.55 + 0.45 * ease_out(t)
+        };
+
+        if self.tour.is_some() {
+            tour::show(self, ui, now);
+            return;
+        }
+
         egui::Panel::left("nav")
             .exact_size(226.0)
             .resizable(false)
             .frame(Frame::new().fill(pal.sidebar).inner_margin(Margin::symmetric(16, 0)))
-            .show(ui, |ui| self.sidebar(ui, now));
+            .show(ui, |ui| {
+                ui.multiply_opacity(lang_fade);
+                self.sidebar(ui, now)
+            });
 
         egui::CentralPanel::default()
             .frame(Frame::new().fill(pal.bg).inner_margin(Margin { left: 48, right: 48, top: 34, bottom: 0 }))
             .show(ui, |ui| {
-                let t = (((now - self.page_since) / 0.3) as f32).clamp(0.0, 1.0);
+                let t = if reduced_motion() { 1.0 } else { (((now - self.page_since) / 0.2) as f32).clamp(0.0, 1.0) };
                 if t < 1.0 {
                     ui.ctx().request_repaint();
                 }
-                ui.multiply_opacity(ease_out(t));
+                ui.multiply_opacity(ease_out(t) * lang_fade);
                 match self.page {
                     Page::Home => home::show(self, ui, now),
                     Page::OneClick => oneclick::show(self, ui, now),
@@ -383,11 +482,20 @@ fn visuals_for(pal: &Pal, dark: bool) -> egui::Visuals {
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = pal.bg;
     v.window_fill = pal.surface;
+    v.window_stroke = Stroke::new(1.0, pal.line);
     v.extreme_bg_color = pal.sunk;
     v.faint_bg_color = pal.surface;
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, pal.text);
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, pal.line);
-    v.selection.bg_fill = alpha(pal.accent, 0.3);
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.bg_fill = pal.surface;
+        w.weak_bg_fill = pal.surface;
+        w.bg_stroke = Stroke::new(1.0, pal.line);
+        w.fg_stroke = Stroke::new(1.0, pal.text);
+        w.corner_radius = CornerRadius::same(6);
+    }
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, pal.muted);
+    v.selection.bg_fill = alpha(pal.accent, 0.25);
     v.selection.stroke = Stroke::new(1.0, pal.accent);
     v.hyperlink_color = pal.accent;
     v
@@ -403,7 +511,12 @@ fn setup_style(ctx: &egui::Context) {
         s.text_styles.insert(Heading, FontId::new(26.0, display()));
         s.text_styles.insert(Small, FontId::new(12.0, FontFamily::Proportional));
         s.spacing.item_spacing = vec2(10.0, 6.0);
-        s.spacing.scroll = egui::style::ScrollStyle::thin();
+        // barres de défilement discrètes : visibles seulement au survol
+        let mut sc = egui::style::ScrollStyle::floating();
+        sc.floating_allocated_width = 18.0; // la barre ne recouvre jamais le contenu
+        sc.dormant_handle_opacity = 0.0;
+        sc.dormant_background_opacity = 0.0;
+        s.spacing.scroll = sc;
     });
 }
 
@@ -428,6 +541,6 @@ pub fn page_header(ui: &mut egui::Ui, n: &str, title_text: &str, sub: &str) {
     ui.add_space(2.0);
     title(ui, title_text);
     ui.add_space(4.0);
-    ui.label(RichText::new(sub).size(14.5).color(p().muted));
+    ui.add(egui::Label::new(RichText::new(sub).size(14.5).color(p().muted)).wrap());
     ui.add_space(26.0);
 }

@@ -1,12 +1,13 @@
 //! Optimisation en 1 clic : préparation → ce qui va être fait → exécution → bilan.
 
-use eframe::egui::{self, vec2, FontId, Layout, RichText, Sense, Stroke};
+use eframe::egui::{self, vec2, FontId, RichText, Sense, Stroke};
 use std::sync::Arc;
 
 use super::w::*;
 use super::{App, Job, Page};
 use optimole::backup::Store;
 use optimole::clean::{self, ScanSet};
+use optimole::i18n::{tr, trf};
 use optimole::optimize::{self, After};
 use optimole::ui::fmt_bytes;
 use optimole::{maintenance, sys};
@@ -89,8 +90,9 @@ pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
     if let Some(n) = next {
         let done = matches!(n, Stage::Done(_));
         app.oneclick.stage = n;
+        app.page_since = now;
         if done {
-            app.toast("Optimisation terminée", p().good, now);
+            app.toast(tr("Optimisation terminée", "Optimisation finished"), p().good, now);
             app.diag = None;
             app.clean = Default::default();
             app.tune = Default::default();
@@ -111,16 +113,26 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
     }
 
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        super::page_header(ui, "01 · Vue d'ensemble", "Optimisation en 1 clic", "Nettoyage, réglages recommandés et entretien rapide. Vous voyez tout avant que quoi que ce soit ne change.");
+        super::page_header(
+            ui,
+            tr("Parcours guidé", "Guided run"),
+            tr("Optimisation en 1 clic", "One-click optimise"),
+            tr(
+                "Nettoyage, réglages recommandés et entretien rapide. Vous voyez tout avant que quoi que ce soit ne change.",
+                "Cleanup, recommended settings and quick care. You see everything before anything changes.",
+            ),
+        );
 
         match &app.oneclick.stage {
             Stage::Init | Stage::Preparing(_) => {
-                ui.label(strong("La taupe prépare le chantier…"));
-                ui.label(muted("Rien n'est encore modifié."));
+                ui.label(strong(tr("La taupe prépare le chantier…", "The mole is getting ready…")));
+                ui.label(muted(tr("Rien n'est encore modifié.", "Nothing has changed yet.")));
                 ui.add_space(14.0);
                 tunnel(ui, None, "prep");
+                ui.add_space(22.0);
+                skeleton(ui, 3);
             }
-            Stage::Review => review(app, ui, &ctx),
+            Stage::Review => review(app, ui, &ctx, now),
             Stage::Running(j) => {
                 let pr = j.prog();
                 running(ui, &pr);
@@ -148,17 +160,17 @@ fn step(ui: &mut egui::Ui, n: usize, title: &str, detail: &str, items: &[String]
         });
         ui.vertical(|ui| {
             ui.add_space(6.0);
-            ui.label(RichText::new(title).font(FontId::new(19.0, display())).color(if state == Some(0) { pal.faint } else { pal.text }));
+            ui.label(RichText::new(title).font(FontId::new(19.0, display())).color(if state == Some(0) { pal.muted } else { pal.text }));
             ui.add(egui::Label::new(muted(detail)).wrap());
             if !items.is_empty() {
                 ui.add_space(6.0);
-                ui.add(egui::Label::new(RichText::new(items.join("  ·  ")).size(13.0).color(pal.faint)).wrap());
+                ui.add(egui::Label::new(RichText::new(items.join("  ·  ")).size(13.0).color(pal.muted)).wrap());
             }
         });
     });
 }
 
-fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
+fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, now: f64) {
     let pal = p();
     let since = app.page_since;
     let Some(plan) = &app.oneclick.plan else { return };
@@ -166,19 +178,22 @@ fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let clean_sel = plan.clean_sel.clone();
     let states = plan.states.clone();
     let clean_total: u64 = clean_sel.iter().map(|&i| set.scans[i].bytes).sum();
-    let mut clean_items: Vec<String> = clean_sel.iter().map(|&i| format!("{} ({})", set.targets[i].name.replace(" (cache)", ""), fmt_bytes(set.scans[i].bytes))).collect();
+    let mut clean_items: Vec<String> = clean_sel
+        .iter()
+        .map(|&i| format!("{} ({})", set.targets[i].name.replace(" (cache)", ""), fmt_bytes(set.scans[i].bytes)))
+        .collect();
     if clean_items.len() > 8 {
         let extra = clean_items.len() - 8;
         clean_items.truncate(8);
-        clean_items.push(format!("+ {extra}"));
+        clean_items.push(trf("+ {0} autres", "+ {0} more", &[&extra]));
     }
 
     stagger(ui, since, 0, |ui| {
         step(
             ui,
             1,
-            &if clean_total > 0 { format!("Libérer {}", fmt_bytes(clean_total)) } else { "Rien à nettoyer".into() },
-            "Caches et fichiers temporaires. Les applications ouvertes sont laissées de côté.",
+            &if clean_total > 0 { trf("Libérer {0}", "Free {0}", &[&fmt_bytes(clean_total)]) } else { tr("Rien à nettoyer", "Nothing to clean").into() },
+            tr("Caches et fichiers temporaires. Les applications ouvertes sont laissées de côté.", "Caches and temporary files. Open apps are left alone."),
             &clean_items,
             None,
         );
@@ -194,8 +209,12 @@ fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         step(
             ui,
             2,
-            &if names.is_empty() { "Windows est déjà bien réglé".into() } else { format!("Appliquer {} réglage(s)", names.len()) },
-            "Chaque valeur d'origine est sauvegardée : tout reste annulable.",
+            &if names.is_empty() {
+                tr("Windows est déjà bien réglé", "Windows is already well tuned").into()
+            } else {
+                super::pl(names.len(), "réglage à appliquer", "réglages à appliquer", "setting to apply", "settings to apply")
+            },
+            tr("Chaque valeur d'origine est sauvegardée : tout reste annulable.", "Every original value is backed up, so everything stays reversible."),
             &names,
             None,
         );
@@ -203,7 +222,7 @@ fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             ui.add_space(88.0);
             let mut prof = app.oneclick.profile;
-            if tabs(ui, "oc_profile", &["Recommandé", "Gaming"], &mut prof) {
+            if tabs(ui, "oc_profile", &[tr("Recommandé", "Recommended"), "Gaming"], &mut prof) {
                 app.oneclick.profile = prof;
             }
         });
@@ -216,7 +235,7 @@ fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let q = quick_tasks();
     let tnames: Vec<String> = q.iter().map(|&i| tasks[i].name.to_string()).collect();
     stagger(ui, since, 2, |ui| {
-        step(ui, 3, "Entretien rapide", "Outils officiels de Windows, sans risque.", &tnames, None);
+        step(ui, 3, tr("Entretien rapide", "Quick care"), tr("Outils officiels de Windows, sans risque.", "Windows' own tools, no risk."), &tnames, None);
     });
     ui.add_space(22.0);
     rule(ui);
@@ -224,14 +243,19 @@ fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
 
     if !sys::is_admin() {
         ui.horizontal(|ui| {
-            mark(ui, pal.warn);
-            ui.label(RichText::new("Mode limité : passez en administrateur pour davantage de nettoyage et de réglages.").size(13.0).color(pal.muted));
+            tag(ui, tr("Mode limité", "Limited mode"), pal.warn);
+            ui.label(RichText::new(tr(
+                "Passez en administrateur pour davantage de nettoyage et de réglages.",
+                "Switch to administrator mode for more cleanup and settings.",
+            ))
+            .size(13.0)
+            .color(pal.muted));
         });
         ui.add_space(14.0);
     }
 
     ui.horizontal(|ui| {
-        if primary_big(ui, "Lancer l'optimisation", true).clicked() {
+        if primary_big(ui, tr("Lancer l'optimisation", "Start optimising"), true).clicked() {
             let sel = clean_sel.clone();
             let rp = app.oneclick.rp && sys::is_admin();
             let set2 = set.clone();
@@ -244,14 +268,16 @@ fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     toggle(ui, &mut app.oneclick.rp, true);
-                    ui.label(RichText::new("Point de restauration avant").size(13.0).color(pal.muted));
+                    ui.label(RichText::new(tr("Point de restauration avant", "Restore point first")).size(13.0).color(pal.muted));
                 });
             });
         }
-        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-            if link(ui, "Annuler").clicked() {
+        ui.add_space(16.0);
+        ui.vertical(|ui| {
+            ui.add_space(14.0);
+            if link(ui, tr("Annuler", "Cancel")).clicked() {
                 app.oneclick = Default::default();
-                app.go(Page::Home, ui.input(|i| i.time));
+                app.go(Page::Home, now);
             }
         });
     });
@@ -260,10 +286,10 @@ fn review(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
 fn run_all(set: Arc<ScanSet>, sel: Vec<usize>, ids: Vec<&'static str>, rp: bool, rep: super::Reporter) -> Summary {
     let mut s = Summary::default();
     if rp {
-        rep.set(0, None, "Création d'un point de restauration système…");
+        rep.set(0, None, tr("Création d'un point de restauration système…", "Creating a system restore point…"));
         s.rp = Some(maintenance::restore_point());
     }
-    rep.set(1, Some(0.0), "Nettoyage…");
+    rep.set(1, Some(0.0), tr("Nettoyage…", "Cleaning up…"));
     let o = clean::clean_items(&set, &sel, &mut |d, t, n| rep.set(1, Some(d as f32 / t.max(1) as f32), n));
     s.freed = o.freed;
 
@@ -292,12 +318,12 @@ fn run_all(set: Arc<ScanSet>, sel: Vec<usize>, ids: Vec<&'static str>, rp: bool,
             s.tasks_ok += 1;
         }
     }
-    rep.set(4, Some(1.0), "Terminé");
+    rep.set(4, Some(1.0), tr("Terminé", "Done"));
     s
 }
 
 fn running(ui: &mut egui::Ui, pr: &super::Prog) {
-    let steps = ["Nettoyage", "Réglages", "Entretien"];
+    let steps = [tr("Nettoyage", "Cleanup"), tr("Réglages", "Settings"), tr("Entretien", "Care")];
     if pr.step == 0 {
         ui.label(muted(&pr.text));
         ui.add_space(10.0);
@@ -306,9 +332,9 @@ fn running(ui: &mut egui::Ui, pr: &super::Prog) {
         let n = k + 1;
         let state: u8 = if pr.step > n { 2 } else if pr.step == n { 1 } else { 0 };
         let detail = match state {
-            2 => "Terminé",
+            2 => tr("Terminé", "Done"),
             1 => pr.text.as_str(),
-            _ => "En attente",
+            _ => tr("En attente", "Waiting"),
         };
         step(ui, n, label, detail, &[], Some(state));
         if state == 1 {
@@ -326,10 +352,10 @@ fn running(ui: &mut egui::Ui, pr: &super::Prog) {
 
 fn done(app: &mut App, ui: &mut egui::Ui, s: &Summary, now: f64) {
     let pal = p();
-    mole_scene(ui, 460.0, "oc_done");
+    mole_scene(ui, 480.0, "oc_done");
     ui.add_space(4.0);
-    overline(ui, "Chantier terminé");
-    ui.label(RichText::new("Votre PC est plus léger.").font(FontId::new(36.0, display())).color(pal.text));
+    overline(ui, tr("Chantier terminé", "All done"));
+    ui.label(RichText::new(tr("Votre PC est plus léger.", "Your PC is lighter.")).font(FontId::new(36.0, display())).color(pal.text));
     ui.add_space(22.0);
 
     let freed = ui.ctx().animate_value_with_time(egui::Id::new("oc_freed"), s.freed as f32, 1.4);
@@ -348,9 +374,9 @@ fn done(app: &mut App, ui: &mut egui::Ui, s: &Summary, now: f64) {
                 ui.label(RichText::new(value).font(FontId::new(40.0, display_light())).color(pal.text));
             });
         };
-        col(ui, "Espace libéré", fmt_bytes(freed as u64));
-        col(ui, "Réglages appliqués", format!("{}", s.applied));
-        col(ui, "Entretien", format!("{} / {}", s.tasks_ok, quick_tasks().len()));
+        col(ui, tr("Espace libéré", "Space freed"), fmt_bytes(freed as u64));
+        col(ui, tr("Réglages appliqués", "Settings applied"), format!("{}", s.applied));
+        col(ui, tr("Entretien", "Care"), format!("{} / {}", s.tasks_ok, quick_tasks().len()));
     });
     ui.add_space(18.0);
     if let Some(Err(e)) = &s.rp {
@@ -363,12 +389,12 @@ fn done(app: &mut App, ui: &mut egui::Ui, s: &Summary, now: f64) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             mark(ui, pal.clay);
-            ui.label(strong("Redémarrez le PC pour profiter de tous les réglages."));
+            ui.label(strong(tr("Redémarrez le PC pour profiter de tous les réglages.", "Restart the PC to get the full benefit of the settings.")));
         });
     }
     ui.add_space(22.0);
     ui.horizontal(|ui| {
-        if primary(ui, "Retour à la vue d'ensemble", true).clicked() {
+        if primary(ui, tr("Retour à la vue d'ensemble", "Back to overview"), true).clicked() {
             app.oneclick = Default::default();
             let ctx = ui.ctx().clone();
             app.start_diag(&ctx);
@@ -377,7 +403,7 @@ fn done(app: &mut App, ui: &mut egui::Ui, s: &Summary, now: f64) {
         ui.add_space(12.0);
         ui.vertical(|ui| {
             ui.add_space(8.0);
-            ui.label(muted("Tout est annulable dans « Restauration »."));
+            ui.label(muted(tr("Tout est annulable dans « Restauration ».", "Everything can be undone in “Restore”.")));
         });
     });
 }

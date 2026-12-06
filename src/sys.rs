@@ -71,6 +71,11 @@ extern "system" {
     fn GetLongPathNameW(short: *const u16, long: *mut u16, len: u32) -> u32;
 }
 
+#[link(name = "user32")]
+extern "system" {
+    fn SystemParametersInfoW(action: u32, param: u32, pv: *mut c_void, win_ini: u32) -> i32;
+}
+
 #[link(name = "advapi32")]
 extern "system" {
     fn OpenProcessToken(process: isize, access: u32, token: *mut isize) -> i32;
@@ -129,6 +134,14 @@ pub fn relaunch_as_admin(args: &str) -> bool {
         ShellExecuteW(0, op.as_ptr(), file.as_ptr(), params.as_ptr(), std::ptr::null(), 1)
     };
     r > 32
+}
+
+/// false si l'utilisateur a désactivé les « Effets d'animation » de Windows (mouvement réduit).
+pub fn animations_enabled() -> bool {
+    let mut on: i32 = 1;
+    // SPI_GETCLIENTAREAANIMATION = 0x1042
+    let ok = unsafe { SystemParametersInfoW(0x1042, 0, &mut on as *mut i32 as *mut c_void, 0) };
+    ok == 0 || on != 0
 }
 
 pub fn uptime_secs() -> u64 {

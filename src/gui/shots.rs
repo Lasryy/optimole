@@ -6,10 +6,12 @@ use eframe::egui;
 use std::path::PathBuf;
 
 use super::{App, Page};
+use optimole::i18n::{self, Lang};
 
 pub struct Shots {
     dir: PathBuf,
-    plan: Vec<(Page, bool, &'static str)>,
+    /// (page, thème sombre, nom du fichier, langue, étape du guide)
+    plan: Vec<(Page, bool, &'static str, Lang, Option<usize>)>,
     idx: usize,
     since: f64,
     requested: bool,
@@ -22,14 +24,18 @@ impl Shots {
         Some(Shots {
             dir,
             plan: vec![
-                (Page::Home, false, "1-vue-ensemble-clair"),
-                (Page::Home, true, "2-vue-ensemble-sombre"),
-                (Page::Clean, false, "3-nettoyage-clair"),
-                (Page::OneClick, false, "4-un-clic-clair"),
-                (Page::Optimize, true, "5-optimisation-sombre"),
-                (Page::Startup, false, "6-demarrage-clair"),
-                (Page::Repair, true, "7-reparation-sombre"),
-                (Page::Restore, false, "8-restauration-clair"),
+                (Page::Clean, false, "00-loading", Lang::En, None),
+                (Page::Home, false, "01-welcome", Lang::En, Some(0)),
+                (Page::Home, false, "02-guide", Lang::En, Some(2)),
+                (Page::Home, false, "03-overview-light", Lang::En, None),
+                (Page::Home, true, "04-overview-dark", Lang::En, None),
+                (Page::Clean, false, "05-cleaning", Lang::En, None),
+                (Page::OneClick, false, "06-one-click", Lang::En, None),
+                (Page::Optimize, true, "07-tuning-dark", Lang::En, None),
+                (Page::Startup, false, "08-startup", Lang::En, None),
+                (Page::Repair, true, "09-repair-dark", Lang::En, None),
+                (Page::Home, false, "10-vue-ensemble-fr", Lang::Fr, None),
+                (Page::Clean, true, "11-limpieza-es", Lang::Es, None),
             ],
             idx: 0,
             since: -1.0,
@@ -66,15 +72,31 @@ pub fn step(app: &mut App, ctx: &egui::Context, now: f64) {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         return;
     }
-    let (page, dark, _) = s.plan[s.idx];
+    let (page, dark, _, lang, tour) = s.plan[s.idx];
     if s.since < 0.0 {
+        if i18n::current() != lang {
+            // langue de capture sans l'enregistrer
+            i18n::set_for_tests(lang);
+            app.diag = None;
+            app.diag_job = None;
+            app.clean = Default::default();
+            app.tune = Default::default();
+            app.startup = Default::default();
+            app.oneclick = Default::default();
+        }
+        app.tour = tour;
         ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
         app.go(page, now);
         app.page_since = now;
         s.since = now;
     }
     let waited = now - s.since;
-    if !s.requested && waited > 3.0 && (!busy(app) || waited > 45.0) && waited > 3.0 {
+    let loading_shot = s.plan[s.idx].2.starts_with("00-");
+    if loading_shot && s.since == now {
+        app.clean = Default::default();
+    }
+    let ready = if loading_shot { waited > 0.8 } else { waited > 3.0 && (!busy(app) || waited > 45.0) };
+    if !s.requested && ready {
         ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
         s.requested = true;
     }
