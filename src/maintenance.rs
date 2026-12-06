@@ -3,6 +3,7 @@
 //! destructrice : pas de réinitialisation Winsock, pas de reconstruction
 //! d'index ou de cache d'icônes à l'insu de l'utilisateur.
 
+use crate::i18n::tr;
 use console::style;
 
 use crate::{logx, sys, ui, Opts};
@@ -23,18 +24,18 @@ pub struct Task {
 }
 
 fn flush_dns(p: Progress) -> Result<String, String> {
-    p(None, "Vidage du cache DNS…");
+    p(None, tr("Vidage du cache DNS…", "Flushing the DNS cache…"));
     let (ok, out) = sys::run(&sys::system32("ipconfig.exe"), &["/flushdns"]);
     if ok {
-        Ok("Cache DNS vidé".into())
+        Ok(tr("Cache DNS vidé", "DNS cache flushed").into())
     } else {
         Err(out.trim().to_string())
     }
 }
 
 fn purge_standby(p: Progress) -> Result<String, String> {
-    p(None, "Libération de la mémoire en veille…");
-    sys::purge_standby_list().map(|_| "Mémoire en veille libérée".into())
+    p(None, tr("Libération de la mémoire en veille…", "Freeing standby memory…"));
+    sys::purge_standby_list().map(|_| tr("Mémoire en veille libérée", "Standby memory freed").into())
 }
 
 /// Lance un outil long en suivant son pourcentage d'avancement.
@@ -52,44 +53,44 @@ fn tracked(p: Progress, exe: &str, args: &[&str], label: &str) -> Option<i32> {
 }
 
 fn retrim(p: Progress) -> Result<String, String> {
-    match tracked(p, "defrag.exe", &["/C", "/L", "/U"], "Optimisation des SSD (TRIM)…") {
-        Some(0) => Ok("TRIM envoyé aux SSD".into()),
+    match tracked(p, "defrag.exe", &["/C", "/L", "/U"], tr("Optimisation des SSD (TRIM)…", "Optimizing SSDs (TRIM)…")) {
+        Some(0) => Ok(tr("TRIM envoyé aux SSD", "TRIM sent to SSDs").into()),
         Some(c) => Err(format!("defrag a renvoyé le code {c} (normal s'il n'y a aucun SSD)")),
         None => Err("defrag introuvable".into()),
     }
 }
 
 fn dism_cleanup(p: Progress) -> Result<String, String> {
-    match tracked(p, "Dism.exe", &["/Online", "/Cleanup-Image", "/StartComponentCleanup"], "Nettoyage des composants Windows…") {
-        Some(0) => Ok("Anciennes versions des composants Windows nettoyées".into()),
+    match tracked(p, "Dism.exe", &["/Online", "/Cleanup-Image", "/StartComponentCleanup"], tr("Nettoyage des composants Windows…", "Cleaning up Windows components…")) {
+        Some(0) => Ok(tr("Anciennes versions des composants Windows nettoyées", "Old Windows component versions cleaned up").into()),
         Some(c) => Err(format!("DISM a renvoyé le code {c}")),
         None => Err("DISM introuvable".into()),
     }
 }
 
 fn dism_restore(p: Progress) -> Result<String, String> {
-    match tracked(p, "Dism.exe", &["/Online", "/Cleanup-Image", "/RestoreHealth"], "Vérification de l'image Windows…") {
-        Some(0) => Ok("Image Windows vérifiée et réparée si besoin".into()),
+    match tracked(p, "Dism.exe", &["/Online", "/Cleanup-Image", "/RestoreHealth"], tr("Vérification de l'image Windows…", "Checking the Windows image…")) {
+        Some(0) => Ok(tr("Image Windows vérifiée et réparée si besoin", "Windows image checked and repaired if needed").into()),
         Some(c) => Err(format!("DISM a renvoyé le code {c}")),
         None => Err("DISM introuvable".into()),
     }
 }
 
 fn sfc(p: Progress) -> Result<String, String> {
-    match tracked(p, "sfc.exe", &["/scannow"], "Vérification des fichiers système…") {
-        Some(0) => Ok("Fichiers système vérifiés".into()),
+    match tracked(p, "sfc.exe", &["/scannow"], tr("Vérification des fichiers système…", "Checking system files…")) {
+        Some(0) => Ok(tr("Fichiers système vérifiés", "System files checked").into()),
         Some(c) => Err(format!("sfc a renvoyé le code {c} (détails : C:\\Windows\\Logs\\CBS\\CBS.log)")),
         None => Err("sfc introuvable".into()),
     }
 }
 
 fn restart_explorer(p: Progress) -> Result<String, String> {
-    p(None, "Redémarrage de l'Explorateur…");
+    p(None, tr("Redémarrage de l'Explorateur…", "Restarting File Explorer…"));
     let _ = sys::run(&sys::system32("taskkill.exe"), &["/F", "/IM", "explorer.exe"]);
     std::thread::sleep(std::time::Duration::from_millis(800));
     std::process::Command::new(sys::windir().join("explorer.exe"))
         .spawn()
-        .map(|_| "Explorateur Windows relancé".into())
+        .map(|_| tr("Explorateur Windows relancé", "File Explorer restarted").into())
         .map_err(|e| e.to_string())
 }
 
@@ -97,8 +98,8 @@ pub fn tasks() -> Vec<Task> {
     vec![
         Task {
             id: "dns",
-            name: "Vider le cache DNS",
-            desc: "Corrige les sites qui ne chargent plus ou chargent lentement.",
+            name: tr("Vider le cache DNS", "Flush the DNS cache"),
+            desc: tr("Corrige les sites qui ne chargent plus ou chargent lentement.", "Fixes websites that won't load or load slowly."),
             admin: false,
             long: None,
             default_on: true,
@@ -107,8 +108,8 @@ pub fn tasks() -> Vec<Task> {
         },
         Task {
             id: "standby",
-            name: "Libérer la mémoire en veille",
-            desc: "Anti-saccades : vide le cache mémoire « en veille ». Aucune donnée perdue, Windows le reconstruit.",
+            name: tr("Libérer la mémoire en veille", "Free standby memory"),
+            desc: tr("Anti-saccades : vide le cache mémoire « en veille ». Aucune donnée perdue, Windows le reconstruit.", "Anti-stutter: empties the “standby” memory cache. No data is lost; Windows rebuilds it."),
             admin: true,
             long: None,
             default_on: true,
@@ -117,8 +118,8 @@ pub fn tasks() -> Vec<Task> {
         },
         Task {
             id: "trim",
-            name: "Optimiser les SSD (TRIM)",
-            desc: "Garde les SSD rapides en leur signalant l'espace libre. Sans effet sur les disques durs.",
+            name: tr("Optimiser les SSD (TRIM)", "Optimize SSDs (TRIM)"),
+            desc: tr("Garde les SSD rapides en leur signalant l'espace libre. Sans effet sur les disques durs.", "Keeps SSDs fast by telling them which space is free. No effect on hard drives."),
             admin: true,
             long: Some("~1 min"),
             default_on: true,
@@ -127,38 +128,38 @@ pub fn tasks() -> Vec<Task> {
         },
         Task {
             id: "dism_cleanup",
-            name: "Nettoyer les anciennes mises à jour",
-            desc: "Outil officiel DISM : libère souvent plusieurs Go. Les mises à jour installées restent.",
+            name: tr("Nettoyer les anciennes mises à jour", "Clean up old updates"),
+            desc: tr("Outil officiel DISM : libère souvent plusieurs Go. Les mises à jour installées restent.", "Official DISM tool: often frees several GB. Installed updates stay."),
             admin: true,
-            long: Some("5 à 15 min"),
+            long: Some(tr("5 à 15 min", "5–15 min")),
             default_on: false,
             quick: false,
             run: dism_cleanup,
         },
         Task {
             id: "sfc",
-            name: "Réparer les fichiers système",
-            desc: "Vérifie et répare les fichiers Windows corrompus (plantages, lenteurs inexpliquées).",
+            name: tr("Réparer les fichiers système", "Repair system files"),
+            desc: tr("Vérifie et répare les fichiers Windows corrompus (plantages, lenteurs inexpliquées).", "Checks and repairs corrupted Windows files (crashes, unexplained slowness)."),
             admin: true,
-            long: Some("10 à 20 min"),
+            long: Some(tr("10 à 20 min", "10–20 min")),
             default_on: false,
             quick: false,
             run: sfc,
         },
         Task {
             id: "dism_restore",
-            name: "Réparer l'image Windows",
-            desc: "À lancer si la réparation des fichiers système échoue. Nécessite Internet.",
+            name: tr("Réparer l'image Windows", "Repair the Windows image"),
+            desc: tr("À lancer si la réparation des fichiers système échoue. Nécessite Internet.", "Run this if repairing system files fails. Needs internet."),
             admin: true,
-            long: Some("10 à 30 min"),
+            long: Some(tr("10 à 30 min", "10–30 min")),
             default_on: false,
             quick: false,
             run: dism_restore,
         },
         Task {
             id: "explorer",
-            name: "Relancer l'Explorateur Windows",
-            desc: "Débloque une barre des tâches ou un bureau figé. Les fenêtres de dossiers se fermeront.",
+            name: tr("Relancer l'Explorateur Windows", "Restart File Explorer"),
+            desc: tr("Débloque une barre des tâches ou un bureau figé. Les fenêtres de dossiers se fermeront.", "Unfreezes a stuck taskbar or desktop. Open folder windows will close."),
             admin: false,
             long: None,
             default_on: false,
@@ -171,7 +172,7 @@ pub fn tasks() -> Vec<Task> {
 /// Exécute une tâche avec journalisation.
 pub fn run_task(t: &Task, p: Progress) -> Result<String, String> {
     if t.admin && !sys::is_admin() {
-        return Err("Droits administrateur requis".into());
+        return Err(tr("Droits administrateur requis", "Administrator rights required").into());
     }
     let r = (t.run)(p);
     match &r {
@@ -191,13 +192,13 @@ pub fn restore_point() -> Result<String, String> {
          -WarningVariable w -ErrorAction Stop 3>$null; if ($w) { 'WARN' }",
     );
     if ok && out.contains("WARN") {
-        Ok("Un point de restauration récent existe déjà (Windows en autorise un par 24 h)".into())
+        Ok(tr("Un point de restauration récent existe déjà (Windows en autorise un par 24 h)", "A recent restore point already exists (Windows allows one per 24 h)").into())
     } else if ok {
         logx::log("RESTAURATION", "point de restauration créé");
-        Ok("Point de restauration système créé".into())
+        Ok(tr("Point de restauration système créé", "System restore point created").into())
     } else {
         logx::log("ECHEC", &format!("Checkpoint-Computer: {}", out.trim()));
-        Err("Point de restauration non créé (protection du système désactivée sur C: ?)".into())
+        Err(tr("Point de restauration non créé (protection du système désactivée sur C: ?)", "Restore point not created (is System Protection off on C:?)").into())
     }
 }
 

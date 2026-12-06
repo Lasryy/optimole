@@ -1,6 +1,7 @@
 //! « Pourquoi mon PC rame ? » : analyse en lecture seule (rien n'est modifié)
 //! et recommandations concrètes.
 
+use crate::i18n::tr;
 use console::style;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -170,35 +171,35 @@ pub fn collect() -> Report {
     // ───────── Constats ─────────
     let up_days = sys::uptime_secs() / 86_400;
     if up_days >= 7 {
-        out.push(f(Sev::Warn, format!("PC allumé depuis {up_days} jours sans vrai redémarrage"),
-            Some("Faites « Redémarrer » (et non « Arrêter » : avec le Démarrage rapide, l'arrêt ne vide pas la mémoire)."), None));
+        out.push(f(Sev::Warn, crate::i18n::trf("PC allumé depuis {0} jours sans vrai redémarrage", "PC on for {0} days without a real restart", &[&up_days]),
+            Some(tr("Faites « Redémarrer » (et non « Arrêter » : avec le Démarrage rapide, l'arrêt ne vide pas la mémoire).", "Use “Restart”, not “Shut down”: with Fast Startup, shutting down doesn't clear memory.")), None));
     } else if up_days >= 3 {
-        out.push(f(Sev::Info, format!("PC allumé depuis {up_days} jours"), Some("Un redémarrage par semaine garde Windows fluide."), None));
+        out.push(f(Sev::Info, crate::i18n::trf("PC allumé depuis {0} jours", "PC on for {0} days", &[&up_days]), Some(tr("Un redémarrage par semaine garde Windows fluide.", "Restarting once a week keeps Windows smooth.")), None));
     } else {
-        out.push(f(Sev::Ok, "Redémarré récemment", None, None));
+        out.push(f(Sev::Ok, tr("Redémarré récemment", "Restarted recently"), None, None));
     }
     if hklm_key_exists(r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")
         || hklm_key_exists(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
     {
-        out.push(f(Sev::Warn, "Une mise à jour Windows attend un redémarrage",
-            Some("Redémarrez pour terminer l'installation (elle consomme des ressources en attendant)."), None));
+        out.push(f(Sev::Warn, tr("Une mise à jour Windows attend un redémarrage", "A Windows update is waiting for a restart"),
+            Some(tr("Redémarrez pour terminer l'installation (elle consomme des ressources en attendant).", "Restart to finish installing it (it uses resources while it waits).")), None));
     }
 
-    let ram = format!("Mémoire utilisée : {used_pct} % de {}", ui::fmt_bytes(total));
+    let ram = crate::i18n::trf("Mémoire utilisée : {0} % de {1}", "Memory in use: {0}% of {1}", &[&used_pct, &ui::fmt_bytes(total)]);
     if used_pct >= 85 {
-        out.push(f(Sev::Bad, ram, Some("Fermez les programmes gourmands ; libérez la mémoire en veille."), Some(Repair)));
+        out.push(f(Sev::Bad, ram, Some(tr("Fermez les programmes gourmands ; libérez la mémoire en veille.", "Close heavy programs and free standby memory.")), Some(Repair)));
     } else if used_pct >= 70 {
-        out.push(f(Sev::Warn, ram, Some("Désactivez les programmes inutiles au démarrage."), Some(Startup)));
+        out.push(f(Sev::Warn, ram, Some(tr("Désactivez les programmes inutiles au démarrage.", "Turn off startup programs you don't need.")), Some(Startup)));
     } else {
         out.push(f(Sev::Ok, ram, None, None));
     }
     if total < 8 * 1024 * 1024 * 1024 {
-        out.push(f(Sev::Info, "Moins de 8 Go de mémoire vive", Some("Pour Windows 11 + navigateur + jeux, 16 Go sont recommandés."), None));
+        out.push(f(Sev::Info, tr("Moins de 8 Go de mémoire vive", "Less than 8 GB of RAM"), Some(tr("Pour Windows 11 + navigateur + jeux, 16 Go sont recommandés.", "For Windows 11 plus a browser and games, 16 GB is recommended.")), None));
     }
 
-    let cpu_t = format!("Processeur utilisé : {:.0} %", cpu);
+    let cpu_t = crate::i18n::trf("Processeur utilisé : {0} %", "CPU in use: {0}%", &[&format!("{:.0}", cpu)]);
     if cpu >= 80.0 {
-        out.push(f(Sev::Bad, cpu_t, Some("Un programme monopolise le processeur (voir les plus gourmands)."), None));
+        out.push(f(Sev::Bad, cpu_t, Some(tr("Un programme monopolise le processeur (voir les plus gourmands).", "One program is hogging the CPU (see the heaviest ones).")), None));
     } else if cpu >= 50.0 {
         out.push(f(Sev::Warn, cpu_t, None, None));
     } else {
@@ -215,21 +216,21 @@ pub fn collect() -> Report {
         let free_pct = d.available_space() as f64 / d.total_space() as f64 * 100.0;
         let kind = match d.kind() {
             DiskKind::SSD => "SSD",
-            DiskKind::HDD => "Disque dur",
-            _ => "Disque",
+            DiskKind::HDD => tr("Disque dur", "Hard drive"),
+            _ => tr("Disque", "Drive"),
         };
         disks.push(DiskInfo { mount: mp.clone(), kind, free: d.available_space(), total: d.total_space() });
-        let t = format!("Disque {} — {} libres sur {} ({:.0} %)", mp.trim_end_matches('\\'), ui::fmt_bytes(d.available_space()), ui::fmt_bytes(d.total_space()), free_pct);
+        let t = format!("{} {} — {} {} {} ({:.0} %)", tr("Disque", "Drive"), mp.trim_end_matches('\\'), ui::fmt_bytes(d.available_space()), tr("libres sur", "free of"), ui::fmt_bytes(d.total_space()), free_pct);
         if free_pct < 10.0 {
-            out.push(f(Sev::Bad, t, Some("Disque presque plein : Windows ralentit fortement. Lancez le nettoyage."), Some(Clean)));
+            out.push(f(Sev::Bad, t, Some(tr("Disque presque plein : Windows ralentit fortement. Lancez le nettoyage.", "Drive almost full: Windows slows down badly. Run a cleanup.")), Some(Clean)));
         } else if free_pct < 20.0 {
-            out.push(f(Sev::Warn, t, Some("Gardez au moins 15-20 % d'espace libre."), Some(Clean)));
+            out.push(f(Sev::Warn, t, Some(tr("Gardez au moins 15-20 % d'espace libre.", "Keep at least 15–20% free space.")), Some(Clean)));
         } else {
             out.push(f(Sev::Ok, t, None, None));
         }
         if d.kind() == DiskKind::HDD && crate::safety::norm(d.mount_point()) == crate::safety::norm(&sysdrive) {
-            out.push(f(Sev::Warn, "Windows est installé sur un disque dur mécanique",
-                Some("Passer à un SSD est de loin l'amélioration la plus efficace (démarrage x3 à x5)."), None));
+            out.push(f(Sev::Warn, tr("Windows est installé sur un disque dur mécanique", "Windows is installed on a mechanical hard drive"),
+                Some(tr("Passer à un SSD est de loin l'amélioration la plus efficace (démarrage x3 à x5).", "Moving to an SSD is by far the best upgrade (3–5× faster startup).")), None));
         }
     }
     if let Some(list) = hw.get("disks").and_then(|d| d.as_array()) {
@@ -237,8 +238,8 @@ pub fn collect() -> Report {
             let health = json_str(d, "HealthStatus");
             let healthy = health == "0" || health.eq_ignore_ascii_case("healthy") || health.is_empty();
             if !healthy {
-                out.push(f(Sev::Bad, format!("Disque « {} » en mauvaise santé ({health})", json_str(d, "FriendlyName")),
-                    Some("Sauvegardez vos données MAINTENANT : un disque défaillant ralentit tout et risque la perte de fichiers."), None));
+                out.push(f(Sev::Bad, crate::i18n::trf("Disque « {0} » en mauvaise santé ({1})", "Drive “{0}” is unhealthy ({1})", &[&json_str(d, "FriendlyName"), &health]),
+                    Some(tr("Sauvegardez vos données MAINTENANT : un disque défaillant ralentit tout et risque la perte de fichiers.", "Back up your data NOW: a failing drive slows everything down and can lose files.")), None));
             }
         }
     }
@@ -249,13 +250,13 @@ pub fn collect() -> Report {
             let name = json_str(g, "Name");
             let lname = name.to_lowercase();
             if lname.contains("basic display") || lname.contains("microsoft basic") {
-                out.push(f(Sev::Bad, format!("Aucun vrai pilote graphique ({name})"), Some("Installez le pilote de votre carte graphique (NVIDIA/AMD/Intel)."), None));
+                out.push(f(Sev::Bad, crate::i18n::trf("Aucun vrai pilote graphique ({0})", "No real graphics driver ({0})", &[&name]), Some(tr("Installez le pilote de votre carte graphique (NVIDIA/AMD/Intel).", "Install your graphics card driver (NVIDIA/AMD/Intel).")), None));
                 continue;
             }
             if let Ok(date) = chrono::NaiveDate::parse_from_str(&json_str(g, "DriverDate"), "%Y-%m-%d") {
                 if (today - date).num_days() > 365 && !lname.contains("virtual") && !lname.contains("parsec") {
-                    out.push(f(Sev::Info, format!("Pilote graphique de plus d'un an : {name}"),
-                        Some("Mettez-le à jour (NVIDIA App / AMD Adrenalin / Intel) : gains de FPS et moins de saccades."), None));
+                    out.push(f(Sev::Info, crate::i18n::trf("Pilote graphique de plus d'un an : {0}", "Graphics driver over a year old: {0}", &[&name]),
+                        Some(tr("Mettez-le à jour (NVIDIA App / AMD Adrenalin / Intel) : gains de FPS et moins de saccades.", "Update it (NVIDIA App / AMD Adrenalin / Intel): more FPS and less stutter.")), None));
                 }
             }
         }
@@ -266,47 +267,47 @@ pub fn collect() -> Report {
         .and_then(|k| k.get_value::<Vec<String>, _>("PagingFiles"))
         .unwrap_or_else(|_| vec!["?".into()]);
     if paging.iter().all(|p| p.trim().is_empty()) {
-        out.push(f(Sev::Bad, "Mémoire virtuelle (fichier d'échange) désactivée",
-            Some("Réactivez-la : Paramètres système avancés › Performances › Mémoire virtuelle › « Gestion automatique »."), None));
+        out.push(f(Sev::Bad, tr("Mémoire virtuelle (fichier d'échange) désactivée", "Virtual memory (page file) is turned off"),
+            Some(tr("Réactivez-la : Paramètres système avancés › Performances › Mémoire virtuelle › « Gestion automatique ».", "Turn it back on: Advanced system settings › Performance › Virtual memory › “Automatically manage”.")), None));
     }
 
     let n = startup::count_enabled();
     if n > 10 {
-        out.push(f(Sev::Warn, format!("{n} programmes se lancent au démarrage"), Some("Désactivez ceux dont vous n'avez pas besoin."), Some(Startup)));
+        out.push(f(Sev::Warn, crate::i18n::trf("{0} programmes se lancent au démarrage", "{0} programs launch at startup", &[&n]), Some(tr("Désactivez ceux dont vous n'avez pas besoin.", "Turn off the ones you don't need.")), Some(Startup)));
     } else if n > 5 {
-        out.push(f(Sev::Info, format!("{n} programmes se lancent au démarrage"), Some("Quelques-uns peuvent sûrement être désactivés."), Some(Startup)));
+        out.push(f(Sev::Info, crate::i18n::trf("{0} programmes se lancent au démarrage", "{0} programs launch at startup", &[&n]), Some(tr("Quelques-uns peuvent sûrement être désactivés.", "A few can probably be turned off.")), Some(Startup)));
     } else {
-        out.push(f(Sev::Ok, format!("{n} programmes au démarrage"), None, None));
+        out.push(f(Sev::Ok, crate::i18n::trf("{0} programmes au démarrage", "{0} startup programs", &[&n]), None, None));
     }
 
     let (_, pw) = sys::run(&sys::system32("powercfg.exe"), &["/getactivescheme"]);
     match sys::find_guid(&pw).as_deref() {
-        Some("a1841308-3541-4fab-bc81-f71556f20b4a") => out.push(f(Sev::Bad, "Mode « Économie d'énergie » actif",
-            Some("Le processeur est bridé en permanence."), Some(Optimize))),
-        Some("381b4222-f694-41f0-9685-ff5bb260df2e") if !sys::has_battery() => out.push(f(Sev::Info, "Mode d'alimentation « Utilisation normale »",
-            Some("Sur un PC fixe, « Performances élevées » réduit la latence."), Some(Optimize))),
-        _ => out.push(f(Sev::Ok, "Mode d'alimentation adapté", None, None)),
+        Some("a1841308-3541-4fab-bc81-f71556f20b4a") => out.push(f(Sev::Bad, tr("Mode « Économie d'énergie » actif", "“Power saver” mode is on"),
+            Some(tr("Le processeur est bridé en permanence.", "The CPU is permanently throttled.")), Some(Optimize))),
+        Some("381b4222-f694-41f0-9685-ff5bb260df2e") if !sys::has_battery() => out.push(f(Sev::Info, tr("Mode d'alimentation « Utilisation normale »", "“Balanced” power plan"),
+            Some(tr("Sur un PC fixe, « Performances élevées » réduit la latence.", "On a desktop PC, “High performance” lowers latency.")), Some(Optimize))),
+        _ => out.push(f(Sev::Ok, tr("Mode d'alimentation adapté", "Power plan is fine"), None, None)),
     }
 
     if let Some(t) = optimize::catalog().iter().find(|t| t.id == "game_dvr_off") {
         if optimize::is_applied(t) == Some(false) {
-            out.push(f(Sev::Warn, "Enregistrement en arrière-plan de la Xbox Game Bar actif", Some("Peut coûter des FPS en jeu."), Some(Optimize)));
+            out.push(f(Sev::Warn, tr("Enregistrement en arrière-plan de la Xbox Game Bar actif", "Xbox Game Bar background recording is on"), Some(tr("Peut coûter des FPS en jeu.", "Can cost FPS in games.")), Some(Optimize)));
         }
     }
 
     if junk > 1024 * 1024 * 1024 {
-        out.push(f(Sev::Warn, format!("Environ {} de fichiers temporaires et caches", ui::fmt_bytes(junk)), Some("Libérez cet espace avec le nettoyage."), Some(Clean)));
+        out.push(f(Sev::Warn, crate::i18n::trf("Environ {0} de fichiers temporaires et caches", "About {0} of temporary files and caches", &[&ui::fmt_bytes(junk)]), Some(tr("Libérez cet espace avec le nettoyage.", "Free that space with a cleanup.")), Some(Clean)));
     } else if junk > 0 {
-        out.push(f(Sev::Ok, format!("Fichiers temporaires : {} (raisonnable)", ui::fmt_bytes(junk)), None, None));
+        out.push(f(Sev::Ok, crate::i18n::trf("Fichiers temporaires : {0} (raisonnable)", "Temporary files: {0} (reasonable)", &[&ui::fmt_bytes(junk)]), None, None));
     }
     if let Some((rb, _)) = sys::recycle_bin_info() {
         if rb > 5 * 1024 * 1024 * 1024 {
-            out.push(f(Sev::Info, format!("La corbeille contient {}", ui::fmt_bytes(rb)), Some("Videz-la si vous n'en avez plus besoin."), Some(Clean)));
+            out.push(f(Sev::Info, crate::i18n::trf("La corbeille contient {0}", "The Recycle Bin holds {0}", &[&ui::fmt_bytes(rb)]), Some(tr("Videz-la si vous n'en avez plus besoin.", "Empty it if you no longer need its contents.")), Some(Clean)));
         }
     }
     if sysdrive.join("Windows.old").is_dir() {
-        out.push(f(Sev::Info, "Ancienne installation de Windows présente (Windows.old)",
-            Some("Si tout fonctionne : Paramètres › Système › Stockage › Fichiers temporaires › « Installation précédente de Windows »."), None));
+        out.push(f(Sev::Info, tr("Ancienne installation de Windows présente (Windows.old)", "An old Windows installation is present (Windows.old)"),
+            Some(tr("Si tout fonctionne : Paramètres › Système › Stockage › Fichiers temporaires › « Installation précédente de Windows ».", "If everything works: Settings › System › Storage › Temporary files › “Previous Windows installation”.")), None));
     }
 
     let mut score: i32 = 100;

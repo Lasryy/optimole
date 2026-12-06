@@ -5,6 +5,7 @@
 pub mod backup;
 pub mod clean;
 pub mod diagnose;
+pub mod i18n;
 pub mod logx;
 pub mod maintenance;
 pub mod optimize;

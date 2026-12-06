@@ -66,21 +66,26 @@ pub fn dry(msg: &str) {
 }
 
 pub fn fmt_bytes(b: u64) -> String {
-    const UNITS: [&str; 5] = ["o", "Ko", "Mo", "Go", "To"];
+    let fr = crate::i18n::is_fr();
+    let units: [&str; 5] = if fr { ["o", "Ko", "Mo", "Go", "To"] } else { ["B", "KB", "MB", "GB", "TB"] };
     let mut v = b as f64;
     let mut i = 0;
-    while v >= 1024.0 && i < UNITS.len() - 1 {
+    while v >= 1024.0 && i < units.len() - 1 {
         v /= 1024.0;
         i += 1;
     }
     let s = if i == 0 {
-        format!("{} {}", b, UNITS[0])
+        format!("{} {}", b, units[0])
     } else if v >= 100.0 {
-        format!("{:.0} {}", v, UNITS[i])
+        format!("{:.0} {}", v, units[i])
     } else {
-        format!("{:.1} {}", v, UNITS[i])
+        format!("{:.1} {}", v, units[i])
     };
-    s.replace('.', ",")
+    if fr {
+        s.replace('.', ",")
+    } else {
+        s
+    }
 }
 
 pub fn confirm(prompt: &str, default: bool, yes: bool) -> bool {
@@ -173,6 +178,7 @@ mod tests {
     use super::*;
     #[test]
     fn formats_bytes_in_french() {
+        crate::i18n::set_for_tests(crate::i18n::Lang::Fr);
         assert_eq!(fmt_bytes(512), "512 o");
         assert_eq!(fmt_bytes(1536), "1,5 Ko");
         assert_eq!(fmt_bytes(5 * 1024 * 1024 * 1024), "5,0 Go");

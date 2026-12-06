@@ -1,0 +1,374 @@
+# OptiMole — es. Format : texte anglais<TAB>traduction. Vérifier : python tools/extract_strings.py es
+System	Sistema
+Browsers	Navegadores
+Apps	Aplicaciones
+Games	Juegos
+GPU shaders	Shaders de GPU
+Development	Desarrollo
+Recycle Bin	Papelera de reciclaje
+User temporary files	Archivos temporales del usuario
+files older than 2 days; documents and open files are skipped	archivos de más de 2 días; se omiten documentos y archivos abiertos
+Windows Internet cache (INetCache)	Caché de Internet de Windows (INetCache)
+Outlook attachments and Office documents are protected	los adjuntos de Outlook y los documentos de Office están protegidos
+Windows error reports	Informes de errores de Windows
+Crashed app memory dumps	Volcados de memoria de aplicaciones bloqueadas
+File Explorer thumbnail cache	Caché de miniaturas del Explorador
+rebuilt automatically; picture folders open a bit slower the first time	se regenera solo; las carpetas de imágenes tardan un poco más la primera vez
+Windows temporary files	Archivos temporales de Windows
+Windows error reports (system)	Informes de errores de Windows (sistema)
+System memory dumps (blue screens)	Volcados de memoria del sistema (pantallazos azules)
+older than 30 days	de más de 30 días
+Old Windows servicing logs (CBS)	Registros antiguos de mantenimiento de Windows (CBS)
+Extracted NVIDIA driver installers	Instaladores de controladores NVIDIA descomprimidos
+setup copies; the installed driver doesn't need them	copias de instalación; el controlador instalado no las necesita
+Delivery Optimization cache (Windows Update)	Caché de Optimización de distribución (Windows Update)
+removed by Windows itself (Delete-DeliveryOptimizationCache)	lo elimina el propio Windows (Delete-DeliveryOptimizationCache)
+Microsoft Teams (classic)	Microsoft Teams (clásico)
+WhatsApp (desktop, legacy)	WhatsApp (escritorio, versión antigua)
+Steam (web cache)	Steam (caché web)
+Epic Games Launcher (web cache)	Epic Games Launcher (caché web)
+not advised if you play: games will rebuild their shaders (temporary stutter)	no recomendado si juegas: los juegos recompilarán sus shaders (tirones temporales)
+NVIDIA shader cache	Caché de shaders de NVIDIA
+AMD shader cache	Caché de shaders de AMD
+Intel shader cache	Caché de shaders de Intel
+DirectX shader cache	Caché de shaders de DirectX
+downloaded again on the next build	se vuelve a descargar en la próxima compilación
+npm cache	Caché de npm
+Yarn cache (classic)	Caché de Yarn (clásico)
+pip cache	Caché de pip
+NuGet HTTP cache	Caché HTTP de NuGet
+Go build cache	Caché de compilación de Go
+Cargo crate archives	Archivos de crates de Cargo
+Empty the Recycle Bin	Vaciar la papelera de reciclaje
+PERMANENTLY deletes what you put in the Recycle Bin	elimina DEFINITIVAMENTE lo que pusiste en la papelera
+administrator rights required	se necesitan permisos de administrador
+a program is running from this folder	hay un programa ejecutándose desde esta carpeta
+{0} is open — close it to clean	{0} está abierto: ciérralo para limpiar
+PC on for {0} days without a real restart	PC encendido desde hace {0} días sin un reinicio real
+Use “Restart”, not “Shut down”: with Fast Startup, shutting down doesn't clear memory.	Usa «Reiniciar», no «Apagar»: con el Inicio rápido, apagar no libera la memoria.
+PC on for {0} days	PC encendido desde hace {0} días
+Restarting once a week keeps Windows smooth.	Reiniciar una vez por semana mantiene Windows fluido.
+Restarted recently	Reiniciado recientemente
+A Windows update is waiting for a restart	Una actualización de Windows espera un reinicio
+Restart to finish installing it (it uses resources while it waits).	Reinicia para terminar de instalarla (consume recursos mientras espera).
+Memory in use: {0}% of {1}	Memoria en uso: {0} % de {1}
+Close heavy programs and free standby memory.	Cierra los programas pesados y libera la memoria en espera.
+Turn off startup programs you don't need.	Desactiva los programas de inicio que no necesitas.
+Less than 8 GB of RAM	Menos de 8 GB de RAM
+For Windows 11 plus a browser and games, 16 GB is recommended.	Para Windows 11 con navegador y juegos se recomiendan 16 GB.
+CPU in use: {0}%	Procesador en uso: {0} %
+One program is hogging the CPU (see the heaviest ones).	Un programa está acaparando el procesador (mira los más pesados).
+Hard drive	Disco duro
+Drive	Disco
+free of	libres de
+Drive almost full: Windows slows down badly. Run a cleanup.	Disco casi lleno: Windows se ralentiza mucho. Haz una limpieza.
+Keep at least 15–20% free space.	Mantén al menos un 15-20 % de espacio libre.
+Windows is installed on a mechanical hard drive	Windows está instalado en un disco duro mecánico
+Moving to an SSD is by far the best upgrade (3–5× faster startup).	Pasar a un SSD es, con diferencia, la mejor mejora (arranque de 3 a 5 veces más rápido).
+Drive “{0}” is unhealthy ({1})	El disco «{0}» está en mal estado ({1})
+Back up your data NOW: a failing drive slows everything down and can lose files.	Haz una copia de seguridad AHORA: un disco que falla lo ralentiza todo y puede perder archivos.
+No real graphics driver ({0})	Sin controlador gráfico real ({0})
+Install your graphics card driver (NVIDIA/AMD/Intel).	Instala el controlador de tu tarjeta gráfica (NVIDIA/AMD/Intel).
+Graphics driver over a year old: {0}	Controlador gráfico de hace más de un año: {0}
+Update it (NVIDIA App / AMD Adrenalin / Intel): more FPS and less stutter.	Actualízalo (NVIDIA App / AMD Adrenalin / Intel): más FPS y menos tirones.
+Virtual memory (page file) is turned off	La memoria virtual (archivo de paginación) está desactivada
+Turn it back on: Advanced system settings › Performance › Virtual memory › “Automatically manage”.	Vuelve a activarla: Configuración avanzada del sistema › Rendimiento › Memoria virtual › «Administrar automáticamente».
+{0} programs launch at startup	{0} programas se inician con Windows
+Turn off the ones you don't need.	Desactiva los que no necesites.
+A few can probably be turned off.	Seguramente se pueden desactivar algunos.
+{0} startup programs	{0} programas de inicio
+“Power saver” mode is on	El modo «Ahorro de energía» está activo
+The CPU is permanently throttled.	El procesador está limitado todo el tiempo.
+“Balanced” power plan	Plan de energía «Equilibrado»
+On a desktop PC, “High performance” lowers latency.	En un PC de sobremesa, «Alto rendimiento» reduce la latencia.
+Power plan is fine	El plan de energía es adecuado
+Xbox Game Bar background recording is on	La grabación en segundo plano de Xbox Game Bar está activa
+Can cost FPS in games.	Puede costar FPS en los juegos.
+About {0} of temporary files and caches	Unos {0} de archivos temporales y cachés
+Free that space with a cleanup.	Libera ese espacio con una limpieza.
+Temporary files: {0} (reasonable)	Archivos temporales: {0} (razonable)
+The Recycle Bin holds {0}	La papelera contiene {0}
+Empty it if you no longer need its contents.	Vacíala si ya no necesitas su contenido.
+An old Windows installation is present (Windows.old)	Hay una instalación anterior de Windows (Windows.old)
+If everything works: Settings › System › Storage › Temporary files › “Previous Windows installation”.	Si todo funciona: Configuración › Sistema › Almacenamiento › Archivos temporales › «Instalación anterior de Windows».
+{0}: finished with a warning	{0}: terminado con una advertencia
+Repair	Reparación
+Repair and maintain	Reparar y mantener
+Windows' own tools, for slowdowns, stutter and damaged system files.	Las herramientas de Windows para la lentitud, los tirones y los archivos de sistema dañados.
+Quick care	Mantenimiento rápido
+DNS cache, standby memory, SSD TRIM. About a minute, with no risk at all.	Caché DNS, memoria en espera, TRIM de los SSD. Un minuto, sin ningún riesgo.
+Run quick care	Iniciar mantenimiento
+Tools	Herramientas
+Admin	Admin
+Running	En curso
+Queued	En cola
+Run	Ejecutar
+Needs admin mode	Requiere modo administrador
+Restore	Restaurar
+Go back	Volver atrás
+Every setting OptiMole changed was backed up. Put it back the way it was in one click.	Cada ajuste que cambió OptiMole se guardó. Déjalo como estaba con un clic.
+Nothing to undo.	Nada que deshacer.
+When you apply settings, each one will show up here with a button to undo it.	Cuando apliques ajustes, cada uno aparecerá aquí con un botón para deshacerlo.
+A restart makes sure the original values are back.	Un reinicio garantiza que vuelvan los valores originales.
+Restore everything	Restaurarlo todo
+Every original setting is back	Todos los ajustes originales han vuelto
+{0} item(s) need administrator mode	{0} elementos requieren modo administrador
+Changes	Cambios
+Changed on {0}	Cambiado el {0}
+Restored: {0}	Restaurado: {0}
+Open the logs folder	Abrir la carpeta de registros
+change you can undo	cambio que puedes deshacer
+changes you can undo	cambios que puedes deshacer
+{0} freed	{0} liberados
+Cleaning	Limpieza
+Tidy up under the surface	Ordenar bajo la superficie
+Caches, temporary files and logs. Your documents, photos, passwords and sessions are never touched.	Cachés, archivos temporales y registros. Tus documentos, fotos, contraseñas y sesiones nunca se tocan.
+The mole is digging through caches…	El topo está revisando las cachés…
+Browsers, apps, game launchers, Windows temporary files.	Navegadores, aplicaciones, lanzadores de juegos, archivos temporales de Windows.
+Cleaning up	Limpiando
+Preparing	Preparando
+Files in use are simply left where they are.	Los archivos en uso simplemente se dejan donde están.
+Done	Hecho
+{0} files in use were left in place, which is normal.	{0} archivos en uso se dejaron en su sitio, es normal.
+Scan again	Analizar de nuevo
+Nothing to clean: the burrow is already tidy.	Nada que limpiar: la madriguera ya está ordenada.
+Optional · games will rebuild their shaders	Opcional · los juegos recompilarán sus shaders
+Optional · downloaded again on the next build	Opcional · se vuelve a descargar en la próxima compilación
+Optional · permanent deletion	Opcional · eliminación definitiva
+Left aside for your safety	Apartados por tu seguridad
+These apps are open. Close them, then click “Scan again”.	Estas aplicaciones están abiertas. Ciérralas y pulsa «Analizar de nuevo».
+To free up	Por liberar
+The Recycle Bin will be emptied for good.	La papelera se vaciará definitivamente.
+What you put there can't be recovered.	Lo que pusiste allí no se podrá recuperar.
+Yes, clean up	Sí, limpiar
+Cancel	Cancelar
+Clean up	Limpiar
+file deleted.	archivo eliminado.
+files deleted.	archivos eliminados.
+item selected	elemento seleccionado
+items selected	elementos seleccionados
+Your PC is running well.	Tu PC funciona bien.
+A few settings can still make it snappier.	Algunos ajustes aún pueden hacerlo más ágil.
+Your PC is in good shape.	Tu PC está en buen estado.
+A cleanup and a couple of settings will make it smoother.	Una limpieza y un par de ajustes lo harán más fluido.
+Your PC could be noticeably faster.	Tu PC podría ir bastante más rápido.
+Several things hold it back. OptiMole can fix most of them without breaking anything.	Varias cosas lo frenan. OptiMole puede arreglar casi todas sin romper nada.
+Your PC needs a real cleanup.	Tu PC necesita una buena limpieza.
+Serious issues are slowing it down. Start with one-click optimise.	Problemas importantes lo ralentizan. Empieza por la optimización en 1 clic.
+Urgent	Urgente
+Worth a look	A revisar
+Tip	Consejo
+Overview	Resumen
+The mole is inspecting your PC…	El topo está inspeccionando tu PC…
+CPU, memory, drives, startup. Nothing is changed.	Procesador, memoria, discos, inicio. No se cambia nada.
+Check unavailable.	Análisis no disponible.
+Run the check again.	Vuelve a analizar.
+One-click optimise	Optimizar en 1 clic
+Check again	Analizar de nuevo
+Health	Salud
+CPU	Procesador
+Memory	Memoria
+free	libres
+At startup	Al inicio
+programs launched	programas iniciados
+All clear	Todo en orden
+What's slowing it down	Lo que lo ralentiza
+Everything looks good.	Todo está bien.
+Tune	Ajustar
+Trim	Aligerar
+What's using memory right now	Lo que usa la memoria ahora mismo
+Tuning	Optimización
+Startup	Inicio
+Administrator mode	Modo administrador
+Limited mode	Modo limitado
+Every feature is available.	Todas las funciones están disponibles.
+Run as administrator	Ejecutar como administrador
+Elevation cancelled.	Elevación cancelada.
+Guide	Guía
+Optimisation finished	Optimización terminada
+Guided run	Recorrido guiado
+Cleanup, recommended settings and quick care. You see everything before anything changes.	Limpieza, ajustes recomendados y mantenimiento rápido. Lo ves todo antes de que cambie nada.
+The mole is getting ready…	El topo se está preparando…
+Nothing has changed yet.	Todavía no se ha cambiado nada.
++ {0} more	+ {0} más
+Free {0}	Liberar {0}
+Nothing to clean	Nada que limpiar
+Caches and temporary files. Open apps are left alone.	Cachés y archivos temporales. Las aplicaciones abiertas se dejan tal cual.
+Windows is already well tuned	Windows ya está bien ajustado
+Every original value is backed up, so everything stays reversible.	Cada valor original se guarda, así que todo sigue siendo reversible.
+Recommended	Recomendado
+Windows' own tools, no risk.	Herramientas de Windows, sin riesgo.
+Switch to administrator mode for more cleanup and settings.	Pasa al modo administrador para más limpieza y ajustes.
+Start optimising	Empezar a optimizar
+Restore point first	Punto de restauración antes
+Creating a system restore point…	Creando un punto de restauración del sistema…
+Cleaning up…	Limpiando…
+Cleanup	Limpieza
+Settings	Ajustes
+Care	Mantenimiento
+Waiting	En espera
+All done	Todo listo
+Your PC is lighter.	Tu PC está más ligero.
+Space freed	Espacio liberado
+Settings applied	Ajustes aplicados
+Restart the PC to get the full benefit of the settings.	Reinicia el PC para aprovechar todos los ajustes.
+Back to overview	Volver al resumen
+Everything can be undone in “Restore”.	Todo se puede deshacer en «Restaurar».
+setting to apply	ajuste por aplicar
+settings to apply	ajustes por aplicar
+Welcome	Bienvenido
+A lighter PC, without breaking anything.	Un PC más ligero, sin romper nada.
+OptiMole cleans and tunes Windows gently. First, pick your language.	OptiMole limpia y ajusta Windows con cuidado. Primero, elige tu idioma.
+See what slows your PC down.	Mira qué ralentiza tu PC.
+A quick, read-only check that explains problems in plain words.	Un análisis rápido, de solo lectura, que explica los problemas con palabras sencillas.
+A health score out of 100	Una nota de salud sobre 100
+Every issue with a button to fix it	Cada problema con un botón para arreglarlo
+Nothing is changed while it checks	No se cambia nada durante el análisis
+Free up space.	Libera espacio.
+Browser, app and game caches, temporary files and leftover logs.	Cachés de navegadores, aplicaciones y juegos, archivos temporales y registros sobrantes.
+Sizes shown before anything is deleted	Tamaños mostrados antes de eliminar nada
+Never an open app, never your documents	Nunca una aplicación abierta, nunca tus documentos
+Passwords, cookies and sessions are protected	Contraseñas, cookies y sesiones protegidas
+Make Windows snappier.	Haz Windows más ágil.
+Proven settings for responsiveness and gaming, picked for you or one by one.	Ajustes probados para la respuesta y los juegos, elegidos por ti o uno a uno.
+Recommended, Gaming or Custom profiles	Perfiles Recomendado, Gaming o Personalizado
+Every original value is backed up	Cada valor original se guarda
+Everything can be undone in Restore	Todo se puede deshacer en Restaurar
+Startup and repair	Inicio y reparación
+Start faster, fix the slowdowns.	Arranca más rápido, corrige la lentitud.
+Turn off what launches for nothing and maintain Windows with its own tools.	Desactiva lo que se inicia sin motivo y mantén Windows con sus propias herramientas.
+Startup apps, just like Task Manager	Programas de inicio, igual que el Administrador de tareas
+Quick care: DNS, memory, SSD	Mantenimiento rápido: DNS, memoria, SSD
+System file repair (DISM, SFC)	Reparación de archivos del sistema (DISM, SFC)
+Let's go	Vamos
+Ready to dig in.	Listo para cavar.
+Easiest start: “One-click optimise” on the overview. You'll see everything before anything changes.	Lo más fácil: «Optimizar en 1 clic» en el resumen. Lo verás todo antes de que cambie nada.
+Administrator mode unlocks every feature	El modo administrador desbloquea todas las funciones
+This guide stays available under “Guide”	Esta guía sigue disponible en «Guía»
+Skip the guide	Saltar la guía
+Get started	Empezar
+Next	Siguiente
+Restart as administrator	Reiniciar como administrador
+Back	Atrás
+Enter: next  ·  Esc: skip	Intro: siguiente  ·  Esc: saltar
+Gaming and smoothness	Juegos y fluidez
+Windows responsiveness	Respuesta de Windows
+Background and privacy	Segundo plano y privacidad
+Power and disk	Energía y disco
+Safe settings that help on every PC. The right pick if you're unsure.	Ajustes seguros que ayudan en cualquier PC. La opción correcta si dudas.
+The Recommended profile, plus what improves FPS, latency and ping in games.	El perfil Recomendado, más lo que mejora FPS, latencia y ping en los juegos.
+You choose each setting yourself.	Eliges cada ajuste tú mismo.
+Tune Windows	Ajustar Windows
+Proven settings, backed up before each change and reversible at any time.	Ajustes probados, guardados antes de cada cambio y reversibles en cualquier momento.
+Applying settings	Aplicando ajustes
+Everything can be undone from “Restore”.	Todo se puede deshacer desde «Restaurar».
+Restart the PC for every setting to take effect.	Reinicia el PC para que todos los ajustes surtan efecto.
+Sign out and back in to finish.	Cierra sesión y vuelve a entrar para terminar.
+Continue	Continuar
+Custom	Personalizado
+Reading the current configuration…	Leyendo la configuración actual…
+These settings need administrator mode (bottom left).	Estos ajustes requieren modo administrador (abajo a la izquierda).
+Already on	Ya activo
+Restart	Reinicio
+Sign-in	Inicio de sesión
+Ready to apply	Listo para aplicar
+Apply	Aplicar
+Every original value is backed up before it's changed.	Cada valor original se guarda antes de modificarlo.
+Lighten startup	Aligerar el inicio
+Every program you drop means a faster Windows startup and more free memory. Nothing is uninstalled.	Cada programa menos significa un Windows que arranca antes y más memoria libre. No se desinstala nada.
+{0} of {1} launch at startup	{0} de {1} se inician con Windows
+You can turn them back on anytime, here or in Task Manager.	Puedes volver a activarlos cuando quieras, aquí o en el Administrador de tareas.
+Turn off the {0} unneeded	Desactivar los {0} innecesarios
+Programs	Programas
+{0} will launch at startup	{0} se iniciará con Windows
+{0} won't launch at startup anymore	{0} ya no se iniciará con Windows
+System · kept	Sistema · se conserva
+Not needed at startup	Innecesario al inicio
+setting applied	ajuste aplicado
+settings applied	ajustes aplicados
+setting	ajuste
+settings	ajustes
+already on	ya activo
+program turned off at startup	programa desactivado al inicio
+programs turned off at startup	programas desactivados al inicio
+text EN	texto
+Flushing the DNS cache…	Vaciando la caché DNS…
+DNS cache flushed	Caché DNS vaciada
+Freeing standby memory…	Liberando la memoria en espera…
+Standby memory freed	Memoria en espera liberada
+Optimizing SSDs (TRIM)…	Optimizando los SSD (TRIM)…
+TRIM sent to SSDs	TRIM enviado a los SSD
+Cleaning up Windows components…	Limpiando componentes de Windows…
+Old Windows component versions cleaned up	Versiones antiguas de componentes de Windows limpiadas
+Checking the Windows image…	Comprobando la imagen de Windows…
+Windows image checked and repaired if needed	Imagen de Windows comprobada y reparada si hacía falta
+Checking system files…	Comprobando los archivos del sistema…
+System files checked	Archivos del sistema comprobados
+Restarting File Explorer…	Reiniciando el Explorador…
+File Explorer restarted	Explorador reiniciado
+Flush the DNS cache	Vaciar la caché DNS
+Fixes websites that won't load or load slowly.	Arregla los sitios web que no cargan o cargan lento.
+Free standby memory	Liberar la memoria en espera
+Anti-stutter: empties the “standby” memory cache. No data is lost; Windows rebuilds it.	Antitirones: vacía la caché de memoria «en espera». No se pierde nada; Windows la reconstruye.
+Optimize SSDs (TRIM)	Optimizar los SSD (TRIM)
+Keeps SSDs fast by telling them which space is free. No effect on hard drives.	Mantiene los SSD rápidos indicándoles el espacio libre. Sin efecto en discos duros.
+Clean up old updates	Limpiar actualizaciones antiguas
+Official DISM tool: often frees several GB. Installed updates stay.	Herramienta oficial DISM: suele liberar varios GB. Las actualizaciones instaladas se mantienen.
+5–15 min	5–15 min
+Repair system files	Reparar archivos del sistema
+Checks and repairs corrupted Windows files (crashes, unexplained slowness).	Comprueba y repara archivos de Windows dañados (bloqueos, lentitud sin explicación).
+10–20 min	10–20 min
+Repair the Windows image	Reparar la imagen de Windows
+Run this if repairing system files fails. Needs internet.	Úsalo si falla la reparación de archivos del sistema. Requiere Internet.
+10–30 min	10–30 min
+Restart File Explorer	Reiniciar el Explorador
+Unfreezes a stuck taskbar or desktop. Open folder windows will close.	Desbloquea una barra de tareas o un escritorio congelados. Las ventanas de carpetas se cerrarán.
+Administrator rights required	Se necesitan permisos de administrador
+A recent restore point already exists (Windows allows one per 24 h)	Ya existe un punto de restauración reciente (Windows permite uno cada 24 h)
+System restore point created	Punto de restauración del sistema creado
+Restore point not created (is System Protection off on C:?)	No se creó el punto de restauración (¿protección del sistema desactivada en C:?)
+“High performance” power plan	Plan de energía «Alto rendimiento»
+The CPU stops dropping to low clock speeds: less latency and fewer micro-stutters.	El procesador deja de bajar a frecuencias mínimas: menos latencia y menos microtirones.
+laptop detected: shorter battery life	portátil detectado: menos autonomía con batería
+Turn on Windows Game Mode	Activar el Modo de juego de Windows
+Windows prioritises your game and pauses updates while you play.	Windows da prioridad a tu juego y pausa las actualizaciones mientras juegas.
+Turn off background video recording (Game DVR)	Desactivar la grabación de vídeo en segundo plano (Game DVR)
+The Xbox Game Bar keeps recording in the background, a common cause of FPS drops.	Xbox Game Bar graba continuamente en segundo plano, una causa habitual de caídas de FPS.
+Game Bar's Win+Alt+R capture will be off (you can turn it back on)	la captura Win+Alt+R de Game Bar quedará desactivada (puedes reactivarla)
+Snappier menus	Menús más rápidos
+Cuts the menu opening delay from 400 ms to 100 ms.	Reduce el retardo de apertura de los menús de 400 ms a 100 ms.
+Turn off suggestions, ads and automatic app installs	Desactivar sugerencias, anuncios e instalaciones automáticas de apps
+Windows stops downloading “suggestions” and sponsored apps in the background.	Windows deja de descargar «sugerencias» y apps patrocinadas en segundo plano.
+Turn off the advertising ID and “tailored experiences”	Desactivar el ID de publicidad y las «experiencias personalizadas»
+Less data collection and background processing.	Menos recopilación de datos y procesos en segundo plano.
+CPU/GPU priority for games (multimedia scheduler)	Prioridad de CPU/GPU para juegos (programador multimedia)
+Reserves less CPU for background tasks (20% → 10%) and gives games “High” priority.	Reserva menos CPU a las tareas de fondo (20 % → 10 %) y da prioridad «Alta» a los juegos.
+Hardware-accelerated GPU scheduling (HAGS)	Programación de GPU acelerada por hardware (HAGS)
+Lowers CPU→GPU latency; required for DLSS 3 frame generation. No effect if the GPU doesn't support it.	Reduce la latencia CPU→GPU; necesaria para la generación de fotogramas de DLSS 3. Sin efecto si la GPU no la admite.
+Turn off background app throttling (Power Throttling)	Desactivar la limitación de apps en segundo plano (Power Throttling)
+Keeps Discord, OBS and the like from slowing down when they're not in front.	Evita que Discord, OBS y similares se ralenticen cuando no están en primer plano.
+laptop: shorter battery life	portátil: menos autonomía
+Stop sharing Windows updates over the internet	Dejar de compartir actualizaciones de Windows por Internet
+Windows stops uploading updates to other PCs (frees upload bandwidth for a steadier ping).	Windows deja de subir actualizaciones a otros PC (libera ancho de banda de subida para un ping más estable).
+Turn off mouse acceleration	Desactivar la aceleración del ratón
+More precise, consistent aim (“Enhance pointer precision” unchecked).	Puntería más precisa y constante («Mejorar la precisión del puntero» desmarcado).
+Reduce window animations	Reducir las animaciones de ventanas
+Instant windows and taskbar; useful on modest PCs.	Ventanas y barra de tareas instantáneas; útil en PC modestos.
+Turn off transparency effects	Desactivar los efectos de transparencia
+Lightens the GPU's load for the interface; useful on laptops and integrated GPUs.	Aligera el trabajo de la GPU para la interfaz; útil en portátiles y GPU integradas.
+Remove the startup app delay	Quitar el retardo de las apps de inicio
+Windows waits about 10 s before launching startup apps; this removes the wait.	Windows espera unos 10 s antes de abrir las apps de inicio; esto elimina la espera.
+Block Store apps in the background	Bloquear las apps de la Store en segundo plano
+Microsoft Store apps stop running in the background (less RAM and CPU used).	Las apps de Microsoft Store dejan de ejecutarse en segundo plano (menos RAM y CPU).
+notifications from Store apps (WhatsApp, Mail…) may stop arriving	las notificaciones de apps de la Store (WhatsApp, Correo…) pueden dejar de llegar
+Stop Edge from running in the background	Impedir que Edge se ejecute en segundo plano
+Turns off Edge “Startup boost” and running after it's closed (frees RAM).	Desactiva el «Aumento de inicio» de Edge y su ejecución tras cerrarlo (libera RAM).
+Edge will show “managed by your organization” (expected: it's a local policy)	Edge mostrará «administrado por tu organización» (normal: es una directiva local)
+Turn off Widgets (news/weather)	Desactivar los Widgets (noticias/tiempo)
+Removes the Widgets panel and its background processes (Windows 11).	Quita el panel de Widgets y sus procesos en segundo plano (Windows 11).
+Turn off hibernation (frees hiberfil.sys space)	Desactivar la hibernación (libera el espacio de hiberfil.sys)
+Frees several GB on C: (about the size of your RAM). Also turns off Fast Startup.	Libera varios GB en C: (aprox. el tamaño de tu RAM). También desactiva el Inicio rápido.
+not advised on laptops (no more hibernation)	no recomendado en portátiles (sin hibernación)
+this PC doesn't offer the “High performance” plan	este PC no ofrece el plan «Alto rendimiento»
+Process Lasso already manages power plans (left to Process Lasso)	Process Lasso ya gestiona los planes de energía (se deja a Process Lasso)
+Open the guide	Ver la guía

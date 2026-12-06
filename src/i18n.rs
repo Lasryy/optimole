@@ -1,0 +1,160 @@
+//! Langue de l'interface.
+//!
+//! Le français et l'anglais sont écrits directement dans le code : `tr("texte FR", "text EN")`.
+//! Les autres langues sont des fichiers `locales/<code>.tsv` intégrés à l'exe, une ligne par
+//! texte : `texte anglais<TAB>traduction`. Un texte absent retombe sur l'anglais.
+//!
+//! Par défaut : la langue de Windows. Le choix de l'utilisateur est mémorisé dans
+//! %LOCALAPPDATA%\OptiMole\lang.txt.
+
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::OnceLock;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lang {
+    Fr,
+    En,
+    Es,
+    De,
+    Pt,
+    It,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 6] = [Lang::En, Lang::Fr, Lang::Es, Lang::De, Lang::Pt, Lang::It];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+            Lang::Es => "es",
+            Lang::De => "de",
+            Lang::Pt => "pt",
+            Lang::It => "it",
+        }
+    }
+
+    /// Nom de la langue dans cette langue.
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Lang::Fr => "Français",
+            Lang::En => "English",
+            Lang::Es => "Español",
+            Lang::De => "Deutsch",
+            Lang::Pt => "Português",
+            Lang::It => "Italiano",
+        }
+    }
+
+    fn from_code(s: &str) -> Option<Lang> {
+        Lang::ALL.into_iter().find(|l| l.code() == s.trim())
+    }
+
+    fn id(self) -> u8 {
+        self as u8 + 1
+    }
+
+    fn from_id(id: u8) -> Option<Lang> {
+        Lang::ALL.into_iter().find(|l| l.id() == id)
+    }
+}
+
+static LANG: AtomicU8 = AtomicU8::new(0); // 0 = pas encore déterminée
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetUserDefaultUILanguage() -> u16;
+}
+
+fn file() -> std::path::PathBuf {
+    crate::logx::data_dir().join("lang.txt")
+}
+
+/// Langue principale de Windows (LANGID, 10 bits de poids faible).
+fn system_lang() -> Lang {
+    match unsafe { GetUserDefaultUILanguage() } & 0x3FF {
+        0x0C => Lang::Fr,
+        0x0A => Lang::Es,
+        0x07 => Lang::De,
+        0x16 => Lang::Pt,
+        0x10 => Lang::It,
+        _ => Lang::En,
+    }
+}
+
+/// true si l'utilisateur a déjà choisi sa langue (sinon : premier lancement).
+pub fn has_saved_choice() -> bool {
+    std::fs::read_to_string(file()).ok().and_then(|s| Lang::from_code(&s)).is_some()
+}
+
+pub fn current() -> Lang {
+    if let Some(l) = Lang::from_id(LANG.load(Ordering::Relaxed)) {
+        return l;
+    }
+    let l = std::fs::read_to_string(file()).ok().and_then(|s| Lang::from_code(&s)).unwrap_or_else(system_lang);
+    LANG.store(l.id(), Ordering::Relaxed);
+    l
+}
+
+pub fn set(l: Lang) {
+    LANG.store(l.id(), Ordering::Relaxed);
+    let _ = std::fs::write(file(), l.code());
+}
+
+/// Fixe la langue sans l'enregistrer (tests).
+pub fn set_for_tests(l: Lang) {
+    LANG.store(l.id(), Ordering::Relaxed);
+}
+
+pub fn is_fr() -> bool {
+    current() == Lang::Fr
+}
+
+type Table = HashMap<&'static str, &'static str>;
+
+fn parse(src: &'static str) -> Table {
+    src.lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.split_once('\t'))
+        .collect()
+}
+
+fn table(l: Lang) -> Option<&'static Table> {
+    static ES: OnceLock<Table> = OnceLock::new();
+    static DE: OnceLock<Table> = OnceLock::new();
+    static PT: OnceLock<Table> = OnceLock::new();
+    static IT: OnceLock<Table> = OnceLock::new();
+    match l {
+        Lang::Es => Some(ES.get_or_init(|| parse(include_str!("../locales/es.tsv")))),
+        Lang::De => Some(DE.get_or_init(|| parse(include_str!("../locales/de.tsv")))),
+        Lang::Pt => Some(PT.get_or_init(|| parse(include_str!("../locales/pt.tsv")))),
+        Lang::It => Some(IT.get_or_init(|| parse(include_str!("../locales/it.tsv")))),
+        _ => None,
+    }
+}
+
+/// Texte dans la langue courante.
+pub fn tr(fr: &'static str, en: &'static str) -> &'static str {
+    match current() {
+        Lang::Fr => fr,
+        Lang::En => en,
+        l => table(l).and_then(|t| t.get(en).copied()).unwrap_or(en),
+    }
+}
+
+/// Texte avec paramètres `{0}`, `{1}`… : `trf("{0} libérés", "{0} freed", &[&taille])`.
+pub fn trf(fr: &'static str, en: &'static str, args: &[&dyn Display]) -> String {
+    let mut s = tr(fr, en).to_string();
+    for (i, a) in args.iter().enumerate() {
+        s = s.replace(&format!("{{{i}}}"), &a.to_string());
+    }
+    s
+}
+
+/// Liste de tous les textes anglais d'une langue absents de son fichier (pour les traducteurs).
+pub fn missing(l: Lang, english: &[&str]) -> Vec<String> {
+    let t = table(l);
+    english.iter().filter(|e| t.map(|t| !t.contains_key(*e)).unwrap_or(false)).map(|e| e.to_string()).collect()
+}

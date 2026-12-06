@@ -6,6 +6,7 @@
 //! désactiver l'indexation, désactiver Windows Defender, vider Prefetch,
 //! réinitialiser Winsock, modifier le fichier d'échange, « nettoyeurs de registre ».
 
+use crate::i18n::tr;
 use console::style;
 
 use crate::backup::{self, Hive, Item, Store};
@@ -97,19 +98,19 @@ pub fn catalog() -> Vec<Tweak> {
     vec![
         Tweak {
             id: "power_high",
-            name: "Mode d'alimentation « Performances élevées »",
-            desc: "Le processeur ne descend plus en fréquence basse : moins de latence et de micro-lags.",
+            name: tr("Mode d'alimentation « Performances élevées »", "“High performance” power plan"),
+            desc: tr("Le processeur ne descend plus en fréquence basse : moins de latence et de micro-lags.", "The CPU stops dropping to low clock speeds: less latency and fewer micro-stutters."),
             admin: false,
             after: After::Now,
             recommended: !laptop,
             gaming: !laptop,
-            warning: if laptop { Some("portable détecté : autonomie réduite sur batterie") } else { None },
+            warning: if laptop { Some(tr("portable détecté : autonomie réduite sur batterie", "laptop detected: shorter battery life")) } else { None },
             action: Action::PowerHigh,
         },
         Tweak {
             id: "game_mode",
-            name: "Activer le Mode Jeu de Windows",
-            desc: "Windows donne la priorité au jeu et suspend les mises à jour pendant que vous jouez.",
+            name: tr("Activer le Mode Jeu de Windows", "Turn on Windows Game Mode"),
+            desc: tr("Windows donne la priorité au jeu et suspend les mises à jour pendant que vous jouez.", "Windows prioritises your game and pauses updates while you play."),
             admin: false,
             after: After::Now,
             recommended: true,
@@ -122,13 +123,13 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "game_dvr_off",
-            name: "Couper l'enregistrement vidéo en arrière-plan (Game DVR)",
-            desc: "La Xbox Game Bar enregistre en continu en arrière-plan : cause fréquente de pertes de FPS.",
+            name: tr("Couper l'enregistrement vidéo en arrière-plan (Game DVR)", "Turn off background video recording (Game DVR)"),
+            desc: tr("La Xbox Game Bar enregistre en continu en arrière-plan : cause fréquente de pertes de FPS.", "The Xbox Game Bar keeps recording in the background, a common cause of FPS drops."),
             admin: false,
             after: After::Now,
             recommended: true,
             gaming: true,
-            warning: Some("la capture Win+Alt+R de la Game Bar sera désactivée (réactivable)"),
+            warning: Some(tr("la capture Win+Alt+R de la Game Bar sera désactivée (réactivable)", "Game Bar's Win+Alt+R capture will be off (you can turn it back on)")),
             action: Action::Reg(vec![
                 reg(Hkcu, r"System\GameConfigStore", "GameDVR_Enabled", Dword(0)),
                 reg(Hkcu, r"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", Dword(0)),
@@ -136,8 +137,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "menu_delay",
-            name: "Menus plus réactifs",
-            desc: "Réduit le délai d'ouverture des menus de 400 ms à 100 ms.",
+            name: tr("Menus plus réactifs", "Snappier menus"),
+            desc: tr("Réduit le délai d'ouverture des menus de 400 ms à 100 ms.", "Cuts the menu opening delay from 400 ms to 100 ms."),
             admin: false,
             after: After::Logoff,
             recommended: true,
@@ -147,8 +148,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "ads_off",
-            name: "Couper les suggestions, pubs et installations auto d'applis",
-            desc: "Windows arrête de télécharger des « suggestions » et des applis sponsorisées en arrière-plan.",
+            name: tr("Couper les suggestions, pubs et installations auto d'applis", "Turn off suggestions, ads and automatic app installs"),
+            desc: tr("Windows arrête de télécharger des « suggestions » et des applis sponsorisées en arrière-plan.", "Windows stops downloading “suggestions” and sponsored apps in the background."),
             admin: false,
             after: After::Now,
             recommended: true,
@@ -168,8 +169,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "privacy_ads",
-            name: "Désactiver l'identifiant publicitaire et les « expériences personnalisées »",
-            desc: "Moins de collecte et de traitements en arrière-plan.",
+            name: tr("Désactiver l'identifiant publicitaire et les « expériences personnalisées »", "Turn off the advertising ID and “tailored experiences”"),
+            desc: tr("Moins de collecte et de traitements en arrière-plan.", "Less data collection and background processing."),
             admin: false,
             after: After::Now,
             recommended: true,
@@ -182,8 +183,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "mm_gaming",
-            name: "Priorité CPU/GPU aux jeux (planificateur multimédia)",
-            desc: "Réserve moins de CPU aux tâches de fond (20 % → 10 %) et donne la priorité « Haute » aux jeux.",
+            name: tr("Priorité CPU/GPU aux jeux (planificateur multimédia)", "CPU/GPU priority for games (multimedia scheduler)"),
+            desc: tr("Réserve moins de CPU aux tâches de fond (20 % → 10 %) et donne la priorité « Haute » aux jeux.", "Reserves less CPU for background tasks (20% → 10%) and gives games “High” priority."),
             admin: true,
             after: After::Reboot,
             recommended: false,
@@ -199,8 +200,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "hags",
-            name: "Planification GPU à accélération matérielle (HAGS)",
-            desc: "Réduit la latence CPU→GPU ; requis pour la génération d'images DLSS 3. Sans effet si le GPU ne le gère pas.",
+            name: tr("Planification GPU à accélération matérielle (HAGS)", "Hardware-accelerated GPU scheduling (HAGS)"),
+            desc: tr("Réduit la latence CPU→GPU ; requis pour la génération d'images DLSS 3. Sans effet si le GPU ne le gère pas.", "Lowers CPU→GPU latency; required for DLSS 3 frame generation. No effect if the GPU doesn't support it."),
             admin: true,
             after: After::Reboot,
             recommended: false,
@@ -210,19 +211,19 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "power_throttling_off",
-            name: "Désactiver le bridage des applis en arrière-plan (Power Throttling)",
-            desc: "Évite que Discord, OBS, etc. soient ralentis quand ils ne sont pas au premier plan.",
+            name: tr("Désactiver le bridage des applis en arrière-plan (Power Throttling)", "Turn off background app throttling (Power Throttling)"),
+            desc: tr("Évite que Discord, OBS, etc. soient ralentis quand ils ne sont pas au premier plan.", "Keeps Discord, OBS and the like from slowing down when they're not in front."),
             admin: true,
             after: After::Reboot,
             recommended: false,
             gaming: !laptop,
-            warning: if laptop { Some("portable : réduit l'autonomie") } else { None },
+            warning: if laptop { Some(tr("portable : réduit l'autonomie", "laptop: shorter battery life")) } else { None },
             action: Action::Reg(vec![reg(Hklm, r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", Dword(1))]),
         },
         Tweak {
             id: "do_lan_only",
-            name: "Ne plus partager les mises à jour Windows sur Internet",
-            desc: "Windows arrête d'envoyer des mises à jour à d'autres PC (bande passante montante → ping plus stable).",
+            name: tr("Ne plus partager les mises à jour Windows sur Internet", "Stop sharing Windows updates over the internet"),
+            desc: tr("Windows arrête d'envoyer des mises à jour à d'autres PC (bande passante montante → ping plus stable).", "Windows stops uploading updates to other PCs (frees upload bandwidth for a steadier ping)."),
             admin: true,
             after: After::Now,
             recommended: false,
@@ -232,8 +233,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "mouse_accel_off",
-            name: "Désactiver l'accélération de la souris",
-            desc: "Visée plus précise et constante (« Améliorer la précision du pointeur » décoché).",
+            name: tr("Désactiver l'accélération de la souris", "Turn off mouse acceleration"),
+            desc: tr("Visée plus précise et constante (« Améliorer la précision du pointeur » décoché).", "More precise, consistent aim (“Enhance pointer precision” unchecked)."),
             admin: false,
             after: After::Logoff,
             recommended: false,
@@ -247,8 +248,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "animations_off",
-            name: "Réduire les animations de fenêtres",
-            desc: "Fenêtres et barre des tâches instantanées ; utile sur les PC modestes.",
+            name: tr("Réduire les animations de fenêtres", "Reduce window animations"),
+            desc: tr("Fenêtres et barre des tâches instantanées ; utile sur les PC modestes.", "Instant windows and taskbar; useful on modest PCs."),
             admin: false,
             after: After::Logoff,
             recommended: false,
@@ -262,8 +263,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "transparency_off",
-            name: "Désactiver les effets de transparence",
-            desc: "Allège le travail du GPU pour l'interface ; utile sur les PC portables / GPU intégrés.",
+            name: tr("Désactiver les effets de transparence", "Turn off transparency effects"),
+            desc: tr("Allège le travail du GPU pour l'interface ; utile sur les PC portables / GPU intégrés.", "Lightens the GPU's load for the interface; useful on laptops and integrated GPUs."),
             admin: false,
             after: After::Now,
             recommended: false,
@@ -273,8 +274,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "startup_delay_off",
-            name: "Supprimer le délai de lancement des applis au démarrage",
-            desc: "Windows attend ~10 s avant de lancer les applis de démarrage ; ce délai est retiré.",
+            name: tr("Supprimer le délai de lancement des applis au démarrage", "Remove the startup app delay"),
+            desc: tr("Windows attend ~10 s avant de lancer les applis de démarrage ; ce délai est retiré.", "Windows waits about 10 s before launching startup apps; this removes the wait."),
             admin: false,
             after: After::Reboot,
             recommended: false,
@@ -284,24 +285,24 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "background_apps_off",
-            name: "Bloquer les applis du Store en arrière-plan",
-            desc: "Les applis du Microsoft Store ne tournent plus en arrière-plan (moins de RAM/CPU utilisés).",
+            name: tr("Bloquer les applis du Store en arrière-plan", "Block Store apps in the background"),
+            desc: tr("Les applis du Microsoft Store ne tournent plus en arrière-plan (moins de RAM/CPU utilisés).", "Microsoft Store apps stop running in the background (less RAM and CPU used)."),
             admin: false,
             after: After::Now,
             recommended: false,
             gaming: false,
-            warning: Some("les notifications des applis du Store (WhatsApp, Mail…) peuvent ne plus arriver"),
+            warning: Some(tr("les notifications des applis du Store (WhatsApp, Mail…) peuvent ne plus arriver", "notifications from Store apps (WhatsApp, Mail…) may stop arriving")),
             action: Action::Reg(vec![reg(Hkcu, r"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", Dword(1))]),
         },
         Tweak {
             id: "edge_background_off",
-            name: "Empêcher Edge de tourner en arrière-plan",
-            desc: "Désactive le « Démarrage rapide » d'Edge et son exécution après fermeture (libère de la RAM).",
+            name: tr("Empêcher Edge de tourner en arrière-plan", "Stop Edge from running in the background"),
+            desc: tr("Désactive le « Démarrage rapide » d'Edge et son exécution après fermeture (libère de la RAM).", "Turns off Edge “Startup boost” and running after it's closed (frees RAM)."),
             admin: true,
             after: After::Now,
             recommended: false,
             gaming: false,
-            warning: Some("Edge affichera « géré par votre organisation » (normal : c'est une stratégie locale)"),
+            warning: Some(tr("Edge affichera « géré par votre organisation » (normal : c'est une stratégie locale)", "Edge will show “managed by your organization” (expected: it's a local policy)")),
             action: Action::Reg(vec![
                 reg(Hklm, r"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", Dword(0)),
                 reg(Hklm, r"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", Dword(0)),
@@ -309,8 +310,8 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "widgets_off",
-            name: "Désactiver les Widgets (actualités/météo)",
-            desc: "Supprime le panneau Widgets et ses processus en arrière-plan (Windows 11).",
+            name: tr("Désactiver les Widgets (actualités/météo)", "Turn off Widgets (news/weather)"),
+            desc: tr("Supprime le panneau Widgets et ses processus en arrière-plan (Windows 11).", "Removes the Widgets panel and its background processes (Windows 11)."),
             admin: true,
             after: After::Logoff,
             recommended: false,
@@ -320,13 +321,13 @@ pub fn catalog() -> Vec<Tweak> {
         },
         Tweak {
             id: "hibernate_off",
-            name: "Désactiver la mise en veille prolongée (libère l'espace de hiberfil.sys)",
-            desc: "Libère plusieurs Go sur C: (taille ≈ RAM). Désactive aussi le « Démarrage rapide ».",
+            name: tr("Désactiver la mise en veille prolongée (libère l'espace de hiberfil.sys)", "Turn off hibernation (frees hiberfil.sys space)"),
+            desc: tr("Libère plusieurs Go sur C: (taille ≈ RAM). Désactive aussi le « Démarrage rapide ».", "Frees several GB on C: (about the size of your RAM). Also turns off Fast Startup."),
             admin: true,
             after: After::Now,
             recommended: false,
             gaming: false,
-            warning: Some("déconseillé sur portable (plus de veille prolongée)"),
+            warning: Some(tr("déconseillé sur portable (plus de veille prolongée)", "not advised on laptops (no more hibernation)")),
             action: Action::HibernateOff,
         },
     ]
@@ -387,7 +388,7 @@ fn ensure_high_perf_scheme() -> Result<String, String> {
             return Ok(g);
         }
     }
-    Err("ce PC n'expose pas le mode « Performances élevées »".into())
+    Err(tr("ce PC n'expose pas le mode « Performances élevées »", "this PC doesn't offer the “High performance” plan").into())
 }
 
 /// Liste lisible des changements (pour l'aperçu).
@@ -422,7 +423,7 @@ pub fn describe_changes(t: &Tweak) -> Vec<String> {
 
 pub fn apply(t: &Tweak, store: &mut Store) -> Result<(), String> {
     if t.admin && !sys::is_admin() {
-        return Err("droits administrateur requis".into());
+        return Err(tr("droits administrateur requis", "administrator rights required").into());
     }
     match &t.action {
         Action::Reg(all_sets) => {
@@ -454,7 +455,7 @@ pub fn apply(t: &Tweak, store: &mut Store) -> Result<(), String> {
         }
         Action::PowerHigh => {
             if process_lasso_running() {
-                return Err("Process Lasso gère déjà les modes d'alimentation (réglage laissé à Process Lasso)".into());
+                return Err(tr("Process Lasso gère déjà les modes d'alimentation (réglage laissé à Process Lasso)", "Process Lasso already manages power plans (left to Process Lasso)").into());
             }
             let (cur, _) = active_scheme().ok_or("mode actuel illisible")?;
             let target = ensure_high_perf_scheme()?;

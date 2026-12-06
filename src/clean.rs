@@ -9,6 +9,7 @@
 //!  - un fichier verrouillé (en cours d'utilisation) est simplement ignoré ;
 //!  - les dossiers ne sont supprimés que s'ils sont vides.
 
+use crate::i18n::tr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -33,13 +34,13 @@ pub enum Category {
 impl Category {
     pub fn label(self) -> &'static str {
         match self {
-            Category::Systeme => "Système",
-            Category::Navigateurs => "Navigateurs",
-            Category::Applications => "Applications",
-            Category::Jeux => "Jeux",
-            Category::Gpu => "Shaders GPU",
-            Category::Dev => "Développement",
-            Category::Corbeille => "Corbeille",
+            Category::Systeme => tr("Système", "System"),
+            Category::Navigateurs => tr("Navigateurs", "Browsers"),
+            Category::Applications => tr("Applications", "Apps"),
+            Category::Jeux => tr("Jeux", "Games"),
+            Category::Gpu => tr("Shaders GPU", "GPU shaders"),
+            Category::Dev => tr("Développement", "Development"),
+            Category::Corbeille => tr("Corbeille", "Recycle Bin"),
         }
     }
 }
@@ -171,25 +172,25 @@ pub fn catalog() -> Vec<Target> {
 
     // ── Système (utilisateur)
     t.push(
-        Target::dirs("Fichiers temporaires de l'utilisateur", Systeme, vec![temp], &[])
+        Target::dirs(tr("Fichiers temporaires de l'utilisateur", "User temporary files"), Systeme, vec![temp], &[])
             .age(2)
             .docs()
-            .note("fichiers de plus de 2 jours ; documents et fichiers ouverts ignorés"),
+            .note(tr("fichiers de plus de 2 jours ; documents et fichiers ouverts ignorés", "files older than 2 days; documents and open files are skipped")),
     );
     t.push(
         Target::dirs(
-            "Cache Internet de Windows (INetCache)",
+            tr("Cache Internet de Windows (INetCache)", "Windows Internet cache (INetCache)"),
             Systeme,
             vec![local.join(r"Microsoft\Windows\INetCache")],
             &[],
         )
         .age(7)
         .docs()
-        .note("pièces jointes Outlook et documents Office protégés"),
+        .note(tr("pièces jointes Outlook et documents Office protégés", "Outlook attachments and Office documents are protected")),
     );
     t.push(
         Target::dirs(
-            "Rapports d'erreurs Windows",
+            tr("Rapports d'erreurs Windows", "Windows error reports"),
             Systeme,
             vec![
                 local.join(r"Microsoft\Windows\WER\ReportArchive"),
@@ -206,7 +207,7 @@ pub fn catalog() -> Vec<Target> {
             prefix: None,
             recursive: false,
         },
-        ..Target::dirs("Vidages mémoire d'applications plantées", Systeme, vec![], &[]).age(7)
+        ..Target::dirs(tr("Vidages mémoire d'applications plantées", "Crashed app memory dumps"), Systeme, vec![], &[]).age(7)
     });
     t.push(Target {
         kind: Kind::Files {
@@ -215,21 +216,21 @@ pub fn catalog() -> Vec<Target> {
             prefix: Some("thumbcache_"),
             recursive: false,
         },
-        ..Target::dirs("Cache des miniatures de l'Explorateur", Systeme, vec![], &[])
+        ..Target::dirs(tr("Cache des miniatures de l'Explorateur", "File Explorer thumbnail cache"), Systeme, vec![], &[])
             .off()
-            .note("régénéré automatiquement ; dossiers d'images un peu plus lents la 1re fois")
+            .note(tr("régénéré automatiquement ; dossiers d'images un peu plus lents la 1re fois", "rebuilt automatically; picture folders open a bit slower the first time"))
     });
 
     // ── Système (administrateur)
     t.push(
-        Target::dirs("Fichiers temporaires de Windows", Systeme, vec![win.join("Temp")], &[])
+        Target::dirs(tr("Fichiers temporaires de Windows", "Windows temporary files"), Systeme, vec![win.join("Temp")], &[])
             .age(7)
             .docs()
             .admin(),
     );
     t.push(
         Target::dirs(
-            "Rapports d'erreurs Windows (système)",
+            tr("Rapports d'erreurs Windows (système)", "Windows error reports (system)"),
             Systeme,
             vec![
                 pdata.join(r"Microsoft\Windows\WER\ReportArchive"),
@@ -247,10 +248,10 @@ pub fn catalog() -> Vec<Target> {
             prefix: None,
             recursive: true,
         },
-        ..Target::dirs("Vidages mémoire système (écrans bleus)", Systeme, vec![], &[])
+        ..Target::dirs(tr("Vidages mémoire système (écrans bleus)", "System memory dumps (blue screens)"), Systeme, vec![], &[])
             .age(30)
             .admin()
-            .note("plus de 30 jours")
+            .note(tr("plus de 30 jours", "older than 30 days"))
     });
     t.push(Target {
         kind: Kind::Files {
@@ -259,26 +260,26 @@ pub fn catalog() -> Vec<Target> {
             prefix: Some("cbspersist_"),
             recursive: false,
         },
-        ..Target::dirs("Anciens journaux de maintenance Windows (CBS)", Systeme, vec![], &[])
+        ..Target::dirs(tr("Anciens journaux de maintenance Windows (CBS)", "Old Windows servicing logs (CBS)"), Systeme, vec![], &[])
             .age(30)
             .admin()
     });
     t.push(
         Target::dirs(
-            "Installeurs de pilotes NVIDIA décompressés",
+            tr("Installeurs de pilotes NVIDIA décompressés", "Extracted NVIDIA driver installers"),
             Systeme,
             vec![sys::system_drive().join(r"NVIDIA\DisplayDriver")],
             &[],
         )
         .age(7)
         .admin()
-        .note("copies d'installation ; le pilote installé n'en a pas besoin"),
+        .note(tr("copies d'installation ; le pilote installé n'en a pas besoin", "setup copies; the installed driver doesn't need them")),
     );
     t.push(Target {
         kind: Kind::DeliveryOptimization,
-        ..Target::dirs("Cache d'optimisation de distribution (Windows Update)", Systeme, vec![], &[])
+        ..Target::dirs(tr("Cache d'optimisation de distribution (Windows Update)", "Delivery Optimization cache (Windows Update)"), Systeme, vec![], &[])
             .admin()
-            .note("supprimé par Windows lui-même (Delete-DeliveryOptimizationCache)")
+            .note(tr("supprimé par Windows lui-même (Delete-DeliveryOptimizationCache)", "removed by Windows itself (Delete-DeliveryOptimizationCache)"))
     });
 
     // ── Navigateurs
@@ -318,10 +319,10 @@ pub fn catalog() -> Vec<Target> {
         ("Discord PTB", roaming.join("discordptb"), &["discordptb"]),
         ("Discord Canary", roaming.join("discordcanary"), &["discordcanary"]),
         ("Slack", roaming.join("Slack"), &["slack"]),
-        ("Microsoft Teams (classique)", roaming.join(r"Microsoft\Teams"), &["teams"]),
+        (tr("Microsoft Teams (classique)", "Microsoft Teams (classic)"), roaming.join(r"Microsoft\Teams"), &["teams"]),
         ("Notion", roaming.join("Notion"), &["notion"]),
         ("Obsidian", roaming.join("obsidian"), &["obsidian"]),
-        ("WhatsApp (bureau, ancienne version)", roaming.join("WhatsApp"), &["whatsapp"]),
+        (tr("WhatsApp (bureau, ancienne version)", "WhatsApp (desktop, legacy)"), roaming.join("WhatsApp"), &["whatsapp"]),
         ("Figma", roaming.join("Figma\\DesktopProfile"), &["figma"]),
     ];
     for (name, root, procs) in electron {
@@ -343,7 +344,7 @@ pub fn catalog() -> Vec<Target> {
 
     // ── Jeux (launchers ; jamais les jeux ni les sauvegardes)
     t.push(Target::dirs(
-        "Steam (cache web)",
+        tr("Steam (cache web)", "Steam (web cache)"),
         Jeux,
         // htmlcache est un profil Chromium complet (connexions, stockage web) :
         // seules ses feuilles de cache sont visées.
@@ -359,7 +360,7 @@ pub fn catalog() -> Vec<Target> {
         })
         .flat_map(|p| cef_cache_leaves(&p))
         .collect();
-    t.push(Target::dirs("Epic Games Launcher (cache web)", Jeux, epic, &["epicgameslauncher"]));
+    t.push(Target::dirs(tr("Epic Games Launcher (cache web)", "Epic Games Launcher (web cache)"), Jeux, epic, &["epicgameslauncher"]));
     let mut bnet = leaves(&local.join("Battle.net"), &["Cache"]);
     for p in child_dirs(&local.join(r"Battle.net\BrowserCaches")) {
         bnet.extend(leaves(&p, &["Cache", "Code Cache", "GPUCache", "DawnCache"]));
@@ -381,10 +382,10 @@ pub fn catalog() -> Vec<Target> {
     ));
 
     // ── Shaders GPU (désactivé par défaut : provoque des saccades au 1er lancement des jeux)
-    const SHADER_NOTE: &str = "déconseillé si vous jouez : les jeux recompileront leurs shaders (saccades temporaires)";
+    let shader_note: &str = tr("déconseillé si vous jouez : les jeux recompileront leurs shaders (saccades temporaires)", "not advised if you play: games will rebuild their shaders (temporary stutter)");
     t.push(
         Target::dirs(
-            "Cache de shaders NVIDIA",
+            tr("Cache de shaders NVIDIA", "NVIDIA shader cache"),
             Gpu,
             [local.join(r"NVIDIA\DXCache"), local.join(r"NVIDIA\GLCache"), local.join(r"NVIDIA Corporation\NV_Cache")]
                 .into_iter()
@@ -393,53 +394,53 @@ pub fn catalog() -> Vec<Target> {
             &[],
         )
         .off()
-        .note(SHADER_NOTE),
+        .note(shader_note),
     );
     t.push(
         Target::dirs(
-            "Cache de shaders AMD",
+            tr("Cache de shaders AMD", "AMD shader cache"),
             Gpu,
             leaves(&local.join("AMD"), &["DXCache", "GLCache", "VkCache", "DxcCache"]),
             &[],
         )
         .off()
-        .note(SHADER_NOTE),
+        .note(shader_note),
     );
     t.push(
-        Target::dirs("Cache de shaders Intel", Gpu, leaves(&local.join("Intel"), &["ShaderCache"]), &[])
+        Target::dirs(tr("Cache de shaders Intel", "Intel shader cache"), Gpu, leaves(&local.join("Intel"), &["ShaderCache"]), &[])
             .off()
-            .note(SHADER_NOTE),
+            .note(shader_note),
     );
     t.push(
-        Target::dirs("Cache de shaders DirectX", Gpu, leaves(&local, &["D3DSCache"]), &[])
+        Target::dirs(tr("Cache de shaders DirectX", "DirectX shader cache"), Gpu, leaves(&local, &["D3DSCache"]), &[])
             .off()
-            .note(SHADER_NOTE),
+            .note(shader_note),
     );
 
     // ── Développement (désactivé par défaut : re-téléchargement nécessaire)
-    const DEV_NOTE: &str = "re-téléchargé à la prochaine compilation";
-    t.push(Target::dirs("Cache npm", Dev, leaves(&local.join("npm-cache"), &["_cacache"]), &["node", "npm"]).off().note(DEV_NOTE));
-    t.push(Target::dirs("Cache Yarn (classique)", Dev, leaves(&local.join("Yarn"), &["Cache"]), &["node", "yarn"]).off().note(DEV_NOTE));
-    t.push(Target::dirs("Cache pip", Dev, leaves(&local.join("pip"), &["Cache"]), &["python", "pip", "py", "pythonw"]).off().note(DEV_NOTE));
-    t.push(Target::dirs("Cache HTTP NuGet", Dev, leaves(&local.join("NuGet"), &["v3-cache"]), &["dotnet", "devenv", "msbuild"]).off().note(DEV_NOTE));
-    t.push(Target::dirs("Cache de compilation Go", Dev, leaves(&local, &["go-build"]), &["go", "gopls"]).off().note(DEV_NOTE));
+    let dev_note: &str = tr("re-téléchargé à la prochaine compilation", "downloaded again on the next build");
+    t.push(Target::dirs(tr("Cache npm", "npm cache"), Dev, leaves(&local.join("npm-cache"), &["_cacache"]), &["node", "npm"]).off().note(dev_note));
+    t.push(Target::dirs(tr("Cache Yarn (classique)", "Yarn cache (classic)"), Dev, leaves(&local.join("Yarn"), &["Cache"]), &["node", "yarn"]).off().note(dev_note));
+    t.push(Target::dirs(tr("Cache pip", "pip cache"), Dev, leaves(&local.join("pip"), &["Cache"]), &["python", "pip", "py", "pythonw"]).off().note(dev_note));
+    t.push(Target::dirs(tr("Cache HTTP NuGet", "NuGet HTTP cache"), Dev, leaves(&local.join("NuGet"), &["v3-cache"]), &["dotnet", "devenv", "msbuild"]).off().note(dev_note));
+    t.push(Target::dirs(tr("Cache de compilation Go", "Go build cache"), Dev, leaves(&local, &["go-build"]), &["go", "gopls"]).off().note(dev_note));
     t.push(
         Target::dirs(
-            "Archives de crates Cargo",
+            tr("Archives de crates Cargo", "Cargo crate archives"),
             Dev,
             leaves(&home.join(r".cargo\registry"), &["cache"]),
             &["cargo", "rustc", "rust-analyzer"],
         )
         .off()
-        .note(DEV_NOTE),
+        .note(dev_note),
     );
 
     // ── Corbeille (jamais par défaut)
     t.push(Target {
         kind: Kind::RecycleBin,
-        ..Target::dirs("Vider la corbeille", Corbeille, vec![], &[])
+        ..Target::dirs(tr("Vider la corbeille", "Empty the Recycle Bin"), Corbeille, vec![], &[])
             .off()
-            .note("supprime DÉFINITIVEMENT ce que vous avez mis à la corbeille")
+            .note(tr("supprime DÉFINITIVEMENT ce que vous avez mis à la corbeille", "PERMANENTLY deletes what you put in the Recycle Bin"))
     });
 
     t
@@ -558,7 +559,7 @@ pub fn scan_target(t: &Target, running: &Running, guard: &Guard) -> Scan {
         }
         Kind::DeliveryOptimization => {
             if !sys::is_admin() {
-                s.blocked = Some("droits administrateur requis".into());
+                s.blocked = Some(tr("droits administrateur requis", "administrator rights required").into());
                 return s;
             }
             s.bytes = dir_size_quick(&do_cache_dir());
@@ -582,7 +583,7 @@ pub fn scan_target(t: &Target, running: &Running, guard: &Guard) -> Scan {
                     continue;
                 }
                 if running.runs_from(root) {
-                    s.blocked = Some("un programme s'exécute depuis ce dossier".into());
+                    s.blocked = Some(tr("un programme s'exécute depuis ce dossier", "a program is running from this folder").into());
                     continue;
                 }
                 walk(root, &cfg, 0, &mut s);
@@ -592,9 +593,9 @@ pub fn scan_target(t: &Target, running: &Running, guard: &Guard) -> Scan {
 
     if s.bytes > 0 {
         if t.admin && !sys::is_admin() {
-            s.blocked = Some("droits administrateur requis".into());
+            s.blocked = Some(tr("droits administrateur requis", "administrator rights required").into());
         } else if let Some(p) = running.any(t.processes) {
-            s.blocked = Some(format!("{p} est ouvert — fermez-le pour nettoyer"));
+            s.blocked = Some(crate::i18n::trf("{0} est ouvert — fermez-le pour nettoyer", "{0} is open — close it to clean", &[&p]));
         }
     }
     s
