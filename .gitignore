@@ -1,0 +1,4 @@
+target/
+*.exe
+*.tmp
+*.bmp

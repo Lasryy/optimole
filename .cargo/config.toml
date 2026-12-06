@@ -1,0 +1,3 @@
+# Exécutable autonome : le runtime C est intégré (pas besoin de VCRUNTIME140.dll sur le PC cible).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

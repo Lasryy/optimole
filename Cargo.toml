@@ -1,0 +1,40 @@
+[package]
+name = "optimole"
+version = "1.0.0"
+edition = "2021"
+description = "Nettoyage et optimisation sûrs pour Windows 10/11"
+license = "MIT"
+
+[lib]
+name = "optimole"
+path = "src/lib.rs"
+
+# Application fenêtrée (double-clic)
+[[bin]]
+name = "OptiMole"
+path = "src/main.rs"
+
+# Outil en ligne de commande
+[[bin]]
+name = "optimole-cli"
+path = "src/cli.rs"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.5", features = ["derive"] }
+console = "0.15"
+dialoguer = "0.11"
+indicatif = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = "0.33"
+winreg = "0.55"
+eframe = { version = "0.35", default-features = false, features = ["default_fonts", "glow"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

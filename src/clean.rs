@@ -1,0 +1,992 @@
+//! Nettoyage des fichiers inutiles (caches, temporaires, journaux, rapports).
+//!
+//! Règles de sécurité appliquées à CHAQUE fichier :
+//!  - uniquement dans des dossiers de cache/temp connus (liste ci-dessous) ;
+//!  - jamais si l'application propriétaire est ouverte ;
+//!  - jamais à travers un lien symbolique ou une jonction ;
+//!  - seulement les fichiers plus vieux que l'âge minimal de la cible ;
+//!  - les documents (docx, pdf, photos…) ne sont jamais supprimés des dossiers temporaires ;
+//!  - un fichier verrouillé (en cours d'utilisation) est simplement ignoré ;
+//!  - les dossiers ne sont supprimés que s'ils sont vides.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use console::style;
+
+use crate::procs::Running;
+use crate::safety::{self, Guard};
+use crate::{logx, sys, ui, Opts};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Category {
+    Systeme,
+    Navigateurs,
+    Applications,
+    Jeux,
+    Gpu,
+    Dev,
+    Corbeille,
+}
+
+impl Category {
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::Systeme => "Système",
+            Category::Navigateurs => "Navigateurs",
+            Category::Applications => "Applications",
+            Category::Jeux => "Jeux",
+            Category::Gpu => "Shaders GPU",
+            Category::Dev => "Développement",
+            Category::Corbeille => "Corbeille",
+        }
+    }
+}
+
+pub enum Kind {
+    /// Vider le contenu de ces dossiers (jamais le dossier lui-même).
+    Dirs(Vec<PathBuf>),
+    /// Seulement les fichiers d'extension donnée (et préfixe de nom optionnel).
+    Files {
+        dirs: Vec<PathBuf>,
+        exts: &'static [&'static str],
+        prefix: Option<&'static str>,
+        recursive: bool,
+    },
+    RecycleBin,
+    DeliveryOptimization,
+}
+
+pub struct Target {
+    pub name: String,
+    pub category: Category,
+    pub kind: Kind,
+    pub min_age_days: u64,
+    pub processes: &'static [&'static str],
+    pub admin: bool,
+    pub default_on: bool,
+    pub keep_user_docs: bool,
+    pub note: Option<&'static str>,
+}
+
+impl Target {
+    fn dirs(name: &str, cat: Category, dirs: Vec<PathBuf>, procs: &'static [&'static str]) -> Self {
+        Target {
+            name: name.to_string(),
+            category: cat,
+            kind: Kind::Dirs(dirs),
+            min_age_days: 0,
+            processes: procs,
+            admin: false,
+            default_on: true,
+            keep_user_docs: false,
+            note: None,
+        }
+    }
+    fn age(mut self, d: u64) -> Self {
+        self.min_age_days = d;
+        self
+    }
+    fn admin(mut self) -> Self {
+        self.admin = true;
+        self
+    }
+    fn off(mut self) -> Self {
+        self.default_on = false;
+        self
+    }
+    fn docs(mut self) -> Self {
+        self.keep_user_docs = true;
+        self
+    }
+    fn note(mut self, n: &'static str) -> Self {
+        self.note = Some(n);
+        self
+    }
+}
+
+#[derive(Default)]
+pub struct Scan {
+    pub files: Vec<(PathBuf, u64)>,
+    pub dirs: Vec<PathBuf>,
+    pub bytes: u64,
+    pub blocked: Option<String>,
+}
+
+// ───────────────────────────── Catalogue ─────────────────────────────
+
+const CHROMIUM_PROFILE_LEAVES: &[&str] = &[
+    "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
+];
+const CHROMIUM_ROOT_LEAVES: &[&str] = &["ShaderCache", "GrShaderCache", "GraphiteDawnCache"];
+const ELECTRON_LEAVES: &[&str] = &[
+    "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
+];
+
+/// Sous-dossiers directs (hors liens/jonctions).
+fn child_dirs(root: &Path) -> Vec<PathBuf> {
+    let Ok(rd) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    rd.flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let md = fs::symlink_metadata(&p).ok()?;
+            (md.is_dir() && !safety::is_reparse(&md)).then_some(p)
+        })
+        .collect()
+}
+
+fn leaves(root: &Path, names: &[&str]) -> Vec<PathBuf> {
+    names.iter().map(|n| root.join(n)).filter(|p| p.is_dir()).collect()
+}
+
+/// Caches d'un navigateur Chromium : feuilles de cache de chaque profil + racine.
+fn chromium(user_data: &Path) -> Vec<PathBuf> {
+    let mut v = leaves(user_data, CHROMIUM_ROOT_LEAVES);
+    for profile in child_dirs(user_data) {
+        v.extend(leaves(&profile, CHROMIUM_PROFILE_LEAVES));
+    }
+    v
+}
+
+/// Profil CEF/Chromium embarqué (launchers de jeux) : feuilles de cache à la
+/// racine (ancien format) et dans chaque profil, jamais le reste.
+fn cef_cache_leaves(root: &Path) -> Vec<PathBuf> {
+    let mut v = leaves(root, CHROMIUM_PROFILE_LEAVES);
+    v.extend(chromium(root));
+    v
+}
+
+pub fn catalog() -> Vec<Target> {
+    use Category::*;
+    let local = sys::env_path("LOCALAPPDATA").unwrap_or_default();
+    let roaming = sys::env_path("APPDATA").unwrap_or_default();
+    let temp = sys::env_path("TEMP").unwrap_or_else(|| local.join("Temp"));
+    let win = sys::windir();
+    let pdata = sys::env_path("ProgramData").unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+    let home = sys::env_path("USERPROFILE").unwrap_or_default();
+    let mut t = Vec::new();
+
+    // ── Système (utilisateur)
+    t.push(
+        Target::dirs("Fichiers temporaires de l'utilisateur", Systeme, vec![temp], &[])
+            .age(2)
+            .docs()
+            .note("fichiers de plus de 2 jours ; documents et fichiers ouverts ignorés"),
+    );
+    t.push(
+        Target::dirs(
+            "Cache Internet de Windows (INetCache)",
+            Systeme,
+            vec![local.join(r"Microsoft\Windows\INetCache")],
+            &[],
+        )
+        .age(7)
+        .docs()
+        .note("pièces jointes Outlook et documents Office protégés"),
+    );
+    t.push(
+        Target::dirs(
+            "Rapports d'erreurs Windows",
+            Systeme,
+            vec![
+                local.join(r"Microsoft\Windows\WER\ReportArchive"),
+                local.join(r"Microsoft\Windows\WER\ReportQueue"),
+            ],
+            &[],
+        )
+        .age(7),
+    );
+    t.push(Target {
+        kind: Kind::Files {
+            dirs: vec![local.join("CrashDumps")],
+            exts: &["dmp"],
+            prefix: None,
+            recursive: false,
+        },
+        ..Target::dirs("Vidages mémoire d'applications plantées", Systeme, vec![], &[]).age(7)
+    });
+    t.push(Target {
+        kind: Kind::Files {
+            dirs: vec![local.join(r"Microsoft\Windows\Explorer")],
+            exts: &["db"],
+            prefix: Some("thumbcache_"),
+            recursive: false,
+        },
+        ..Target::dirs("Cache des miniatures de l'Explorateur", Systeme, vec![], &[])
+            .off()
+            .note("régénéré automatiquement ; dossiers d'images un peu plus lents la 1re fois")
+    });
+
+    // ── Système (administrateur)
+    t.push(
+        Target::dirs("Fichiers temporaires de Windows", Systeme, vec![win.join("Temp")], &[])
+            .age(7)
+            .docs()
+            .admin(),
+    );
+    t.push(
+        Target::dirs(
+            "Rapports d'erreurs Windows (système)",
+            Systeme,
+            vec![
+                pdata.join(r"Microsoft\Windows\WER\ReportArchive"),
+                pdata.join(r"Microsoft\Windows\WER\ReportQueue"),
+            ],
+            &[],
+        )
+        .age(7)
+        .admin(),
+    );
+    t.push(Target {
+        kind: Kind::Files {
+            dirs: vec![win.join("Minidump"), win.join("LiveKernelReports")],
+            exts: &["dmp"],
+            prefix: None,
+            recursive: true,
+        },
+        ..Target::dirs("Vidages mémoire système (écrans bleus)", Systeme, vec![], &[])
+            .age(30)
+            .admin()
+            .note("plus de 30 jours")
+    });
+    t.push(Target {
+        kind: Kind::Files {
+            dirs: vec![win.join(r"Logs\CBS")],
+            exts: &["cab", "log"],
+            prefix: Some("cbspersist_"),
+            recursive: false,
+        },
+        ..Target::dirs("Anciens journaux de maintenance Windows (CBS)", Systeme, vec![], &[])
+            .age(30)
+            .admin()
+    });
+    t.push(
+        Target::dirs(
+            "Installeurs de pilotes NVIDIA décompressés",
+            Systeme,
+            vec![sys::system_drive().join(r"NVIDIA\DisplayDriver")],
+            &[],
+        )
+        .age(7)
+        .admin()
+        .note("copies d'installation ; le pilote installé n'en a pas besoin"),
+    );
+    t.push(Target {
+        kind: Kind::DeliveryOptimization,
+        ..Target::dirs("Cache d'optimisation de distribution (Windows Update)", Systeme, vec![], &[])
+            .admin()
+            .note("supprimé par Windows lui-même (Delete-DeliveryOptimizationCache)")
+    });
+
+    // ── Navigateurs
+    let browsers: [(&str, PathBuf, &'static [&'static str]); 5] = [
+        ("Google Chrome", local.join(r"Google\Chrome\User Data"), &["chrome"]),
+        ("Microsoft Edge", local.join(r"Microsoft\Edge\User Data"), &["msedge"]),
+        ("Brave", local.join(r"BraveSoftware\Brave-Browser\User Data"), &["brave"]),
+        ("Vivaldi", local.join(r"Vivaldi\User Data"), &["vivaldi"]),
+        ("Chromium", local.join(r"Chromium\User Data"), &["chrome", "chromium"]),
+    ];
+    for (name, root, procs) in browsers {
+        t.push(Target::dirs(&format!("{name} (cache)"), Navigateurs, chromium(&root), procs));
+    }
+    for (name, dir) in [("Opera", "Opera Stable"), ("Opera GX", "Opera GX Stable")] {
+        let mut dirs = Vec::new();
+        for base in [roaming.join("Opera Software").join(dir), local.join("Opera Software").join(dir)] {
+            dirs.extend(leaves(&base, CHROMIUM_PROFILE_LEAVES));
+            dirs.extend(leaves(&base, CHROMIUM_ROOT_LEAVES));
+            for p in child_dirs(&base) {
+                dirs.extend(leaves(&p, CHROMIUM_PROFILE_LEAVES));
+            }
+        }
+        t.push(Target::dirs(&format!("{name} (cache)"), Navigateurs, dirs, &["opera"]));
+    }
+    let mut ff = Vec::new();
+    for p in child_dirs(&local.join(r"Mozilla\Firefox\Profiles")) {
+        ff.extend(leaves(&p, &["cache2", "startupCache"]));
+    }
+    for p in child_dirs(&roaming.join(r"Mozilla\Firefox\Profiles")) {
+        ff.extend(leaves(&p, &["shader-cache"]));
+    }
+    t.push(Target::dirs("Mozilla Firefox (cache)", Navigateurs, ff, &["firefox"]));
+
+    // ── Applications
+    let electron: [(&str, PathBuf, &'static [&'static str]); 9] = [
+        ("Discord", roaming.join("discord"), &["discord"]),
+        ("Discord PTB", roaming.join("discordptb"), &["discordptb"]),
+        ("Discord Canary", roaming.join("discordcanary"), &["discordcanary"]),
+        ("Slack", roaming.join("Slack"), &["slack"]),
+        ("Microsoft Teams (classique)", roaming.join(r"Microsoft\Teams"), &["teams"]),
+        ("Notion", roaming.join("Notion"), &["notion"]),
+        ("Obsidian", roaming.join("obsidian"), &["obsidian"]),
+        ("WhatsApp (bureau, ancienne version)", roaming.join("WhatsApp"), &["whatsapp"]),
+        ("Figma", roaming.join("Figma\\DesktopProfile"), &["figma"]),
+    ];
+    for (name, root, procs) in electron {
+        t.push(Target::dirs(&format!("{name} (cache)"), Applications, leaves(&root, ELECTRON_LEAVES), procs));
+    }
+    let mut teams = Vec::new();
+    for p in child_dirs(&local.join(r"Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView")) {
+        teams.extend(leaves(&p, &["Cache", "Code Cache", "GPUCache"]));
+    }
+    t.push(Target::dirs("Microsoft Teams (cache)", Applications, teams, &["ms-teams", "msteams"]));
+    let editor_leaves = &["Cache", "CachedData", "Code Cache", "GPUCache", "CachedExtensionVSIXs", "DawnGraphiteCache", "DawnWebGPUCache"];
+    for (name, dir, procs) in [
+        ("Visual Studio Code", "Code", &["code"] as &'static [&'static str]),
+        ("Cursor", "Cursor", &["cursor"]),
+        ("Windsurf", "Windsurf", &["windsurf"]),
+    ] {
+        t.push(Target::dirs(&format!("{name} (cache)"), Applications, leaves(&roaming.join(dir), editor_leaves), procs));
+    }
+
+    // ── Jeux (launchers ; jamais les jeux ni les sauvegardes)
+    t.push(Target::dirs(
+        "Steam (cache web)",
+        Jeux,
+        // htmlcache est un profil Chromium complet (connexions, stockage web) :
+        // seules ses feuilles de cache sont visées.
+        cef_cache_leaves(&local.join(r"Steam\htmlcache")),
+        &["steam", "steamwebhelper"],
+    ));
+    let epic: Vec<PathBuf> = child_dirs(&local.join(r"EpicGamesLauncher\Saved"))
+        .into_iter()
+        .filter(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().to_lowercase().starts_with("webcache"))
+                .unwrap_or(false)
+        })
+        .flat_map(|p| cef_cache_leaves(&p))
+        .collect();
+    t.push(Target::dirs("Epic Games Launcher (cache web)", Jeux, epic, &["epicgameslauncher"]));
+    let mut bnet = leaves(&local.join("Battle.net"), &["Cache"]);
+    for p in child_dirs(&local.join(r"Battle.net\BrowserCaches")) {
+        bnet.extend(leaves(&p, &["Cache", "Code Cache", "GPUCache", "DawnCache"]));
+    }
+    t.push(Target::dirs("Battle.net (cache)", Jeux, bnet, &["battle.net"]));
+    let mut ea = Vec::new();
+    for p in child_dirs(&local.join(r"Electronic Arts\EA Desktop\CEF")) {
+        ea.extend(leaves(&p.join(r"EADesktop\BrowserCache"), &["Cache", "Code Cache", "GPUCache", "DawnCache"]));
+    }
+    t.push(Target::dirs("EA app (cache)", Jeux, ea, &["eadesktop", "eabackgroundservice", "origin"]));
+    t.push(Target::dirs(
+        "Ubisoft Connect (cache)",
+        Jeux,
+        leaves(
+            &local.join(r"Ubisoft Game Launcher\cache\http2\Default"),
+            &["Cache", "Code Cache", "GPUCache"],
+        ),
+        &["upc", "ubisoftconnect"],
+    ));
+
+    // ── Shaders GPU (désactivé par défaut : provoque des saccades au 1er lancement des jeux)
+    const SHADER_NOTE: &str = "déconseillé si vous jouez : les jeux recompileront leurs shaders (saccades temporaires)";
+    t.push(
+        Target::dirs(
+            "Cache de shaders NVIDIA",
+            Gpu,
+            [local.join(r"NVIDIA\DXCache"), local.join(r"NVIDIA\GLCache"), local.join(r"NVIDIA Corporation\NV_Cache")]
+                .into_iter()
+                .filter(|p| p.is_dir())
+                .collect(),
+            &[],
+        )
+        .off()
+        .note(SHADER_NOTE),
+    );
+    t.push(
+        Target::dirs(
+            "Cache de shaders AMD",
+            Gpu,
+            leaves(&local.join("AMD"), &["DXCache", "GLCache", "VkCache", "DxcCache"]),
+            &[],
+        )
+        .off()
+        .note(SHADER_NOTE),
+    );
+    t.push(
+        Target::dirs("Cache de shaders Intel", Gpu, leaves(&local.join("Intel"), &["ShaderCache"]), &[])
+            .off()
+            .note(SHADER_NOTE),
+    );
+    t.push(
+        Target::dirs("Cache de shaders DirectX", Gpu, leaves(&local, &["D3DSCache"]), &[])
+            .off()
+            .note(SHADER_NOTE),
+    );
+
+    // ── Développement (désactivé par défaut : re-téléchargement nécessaire)
+    const DEV_NOTE: &str = "re-téléchargé à la prochaine compilation";
+    t.push(Target::dirs("Cache npm", Dev, leaves(&local.join("npm-cache"), &["_cacache"]), &["node", "npm"]).off().note(DEV_NOTE));
+    t.push(Target::dirs("Cache Yarn (classique)", Dev, leaves(&local.join("Yarn"), &["Cache"]), &["node", "yarn"]).off().note(DEV_NOTE));
+    t.push(Target::dirs("Cache pip", Dev, leaves(&local.join("pip"), &["Cache"]), &["python", "pip", "py", "pythonw"]).off().note(DEV_NOTE));
+    t.push(Target::dirs("Cache HTTP NuGet", Dev, leaves(&local.join("NuGet"), &["v3-cache"]), &["dotnet", "devenv", "msbuild"]).off().note(DEV_NOTE));
+    t.push(Target::dirs("Cache de compilation Go", Dev, leaves(&local, &["go-build"]), &["go", "gopls"]).off().note(DEV_NOTE));
+    t.push(
+        Target::dirs(
+            "Archives de crates Cargo",
+            Dev,
+            leaves(&home.join(r".cargo\registry"), &["cache"]),
+            &["cargo", "rustc", "rust-analyzer"],
+        )
+        .off()
+        .note(DEV_NOTE),
+    );
+
+    // ── Corbeille (jamais par défaut)
+    t.push(Target {
+        kind: Kind::RecycleBin,
+        ..Target::dirs("Vider la corbeille", Corbeille, vec![], &[])
+            .off()
+            .note("supprime DÉFINITIVEMENT ce que vous avez mis à la corbeille")
+    });
+
+    t
+}
+
+// ───────────────────────────── Analyse ─────────────────────────────
+
+fn file_is_old(md: &fs::Metadata, cutoff: SystemTime) -> bool {
+    let m = md.modified().unwrap_or(SystemTime::now());
+    let c = md.created().unwrap_or(m);
+    m.max(c) <= cutoff
+}
+
+struct WalkCfg<'a> {
+    guard: &'a Guard,
+    cutoff: SystemTime,
+    keep_docs: bool,
+    exts: Option<&'static [&'static str]>,
+    prefix: Option<&'static str>,
+    recursive: bool,
+}
+
+fn matches_filter(p: &Path, cfg: &WalkCfg) -> bool {
+    if cfg.keep_docs && safety::is_user_doc(p) {
+        return false;
+    }
+    if let Some(exts) = cfg.exts {
+        let ok = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| exts.contains(&e.to_ascii_lowercase().as_str()))
+            .unwrap_or(false);
+        if !ok {
+            return false;
+        }
+    }
+    if let Some(pre) = cfg.prefix {
+        let ok = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase().starts_with(pre))
+            .unwrap_or(false);
+        if !ok {
+            return false;
+        }
+    }
+    true
+}
+
+fn walk(dir: &Path, cfg: &WalkCfg, depth: u32, out: &mut Scan) {
+    if depth > 48 {
+        return;
+    }
+    let Ok(rd) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let p = entry.path();
+        let Ok(md) = fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if safety::is_reparse(&md) || cfg.guard.check(&p).is_err() {
+            continue; // lien/jonction ou chemin protégé : on n'y entre pas
+        }
+        if md.is_dir() {
+            if !cfg.recursive {
+                continue;
+            }
+            walk(&p, cfg, depth + 1, out);
+            // Seulement les dossiers de contenu complet (pas de filtre d'extension).
+            if cfg.exts.is_none() && file_is_old(&md, cfg.cutoff) {
+                out.dirs.push(p); // post-ordre : les plus profonds d'abord
+            }
+        } else if file_is_old(&md, cfg.cutoff) && matches_filter(&p, cfg) {
+            out.bytes += md.len();
+            out.files.push((p, md.len()));
+        }
+    }
+}
+
+fn dir_size_quick(dir: &Path) -> u64 {
+    let mut total = 0;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        if let Ok(rd) = fs::read_dir(&d) {
+            for e in rd.flatten() {
+                if let Ok(md) = fs::symlink_metadata(e.path()) {
+                    if safety::is_reparse(&md) {
+                        continue;
+                    }
+                    if md.is_dir() {
+                        stack.push(e.path());
+                    } else {
+                        total += md.len();
+                    }
+                }
+            }
+        }
+    }
+    total
+}
+
+fn do_cache_dir() -> PathBuf {
+    sys::windir().join(r"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache")
+}
+
+pub fn scan_target(t: &Target, running: &Running, guard: &Guard) -> Scan {
+    let mut s = Scan::default();
+    let cutoff = SystemTime::now() - Duration::from_secs(t.min_age_days * 86_400);
+
+    match &t.kind {
+        Kind::RecycleBin => {
+            if let Some((bytes, _)) = sys::recycle_bin_info() {
+                s.bytes = bytes;
+            }
+            return s;
+        }
+        Kind::DeliveryOptimization => {
+            if !sys::is_admin() {
+                s.blocked = Some("droits administrateur requis".into());
+                return s;
+            }
+            s.bytes = dir_size_quick(&do_cache_dir());
+            return s;
+        }
+        Kind::Dirs(dirs) | Kind::Files { dirs, .. } => {
+            let (exts, prefix, recursive) = match &t.kind {
+                Kind::Files { exts, prefix, recursive, .. } => (Some(*exts), *prefix, *recursive),
+                _ => (None, None, true),
+            };
+            let cfg = WalkCfg { guard, cutoff, keep_docs: t.keep_user_docs, exts, prefix, recursive };
+            for root in dirs {
+                if !root.is_dir() {
+                    continue;
+                }
+                if guard.is_whitelisted(root) {
+                    continue;
+                }
+                // Le dossier racine ne doit pas passer par une jonction (sinon : ailleurs que prévu).
+                if !safety::no_reparse_in_chain(root) {
+                    continue;
+                }
+                if running.runs_from(root) {
+                    s.blocked = Some("un programme s'exécute depuis ce dossier".into());
+                    continue;
+                }
+                walk(root, &cfg, 0, &mut s);
+            }
+        }
+    }
+
+    if s.bytes > 0 {
+        if t.admin && !sys::is_admin() {
+            s.blocked = Some("droits administrateur requis".into());
+        } else if let Some(p) = running.any(t.processes) {
+            s.blocked = Some(format!("{p} est ouvert — fermez-le pour nettoyer"));
+        }
+    }
+    s
+}
+
+// ───────────────────────────── Suppression ─────────────────────────────
+
+#[derive(Default)]
+pub struct Outcome {
+    pub freed: u64,
+    pub deleted: u64,
+    pub skipped: u64,
+}
+
+fn delete_scan(t: &Target, s: &Scan, guard: &Guard, tick: &mut dyn FnMut(u64)) -> Outcome {
+    let mut o = Outcome::default();
+
+    match &t.kind {
+        Kind::RecycleBin => {
+            if sys::empty_recycle_bin() {
+                o.freed = s.bytes;
+                o.deleted = 1;
+                logx::log("CORBEILLE", &format!("vidée ({})", ui::fmt_bytes(s.bytes)));
+            } else {
+                o.skipped = 1;
+            }
+            return o;
+        }
+        Kind::DeliveryOptimization => {
+            let before = s.bytes;
+            let (ok, out) = sys::powershell("Delete-DeliveryOptimizationCache -Force -ErrorAction Stop");
+            if ok {
+                let after = dir_size_quick(&do_cache_dir());
+                o.freed = before.saturating_sub(after);
+                o.deleted = 1;
+                logx::log("OWNER", "Delete-DeliveryOptimizationCache");
+            } else {
+                o.skipped = 1;
+                logx::log("ECHEC", &format!("Delete-DeliveryOptimizationCache: {}", out.trim()));
+            }
+            return o;
+        }
+        _ => {}
+    }
+
+    // Revérifie juste avant de supprimer : l'appli a peut-être été rouverte.
+    let running = Running::snapshot();
+    if running.any(t.processes).is_some() {
+        o.skipped = s.files.len() as u64;
+        tick(s.files.len() as u64);
+        return o;
+    }
+    let cutoff = SystemTime::now() - Duration::from_secs(t.min_age_days * 86_400);
+
+    for (path, size) in &s.files {
+        tick(1);
+        let Ok(md) = fs::symlink_metadata(path) else {
+            continue;
+        };
+        if safety::is_reparse(&md) || !md.is_file() || !file_is_old(&md, cutoff) || guard.check(path).is_err() {
+            o.skipped += 1;
+            continue;
+        }
+        let mut perms = md.permissions();
+        if perms.readonly() {
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            let _ = fs::set_permissions(path, perms);
+        }
+        match fs::remove_file(path) {
+            Ok(()) => {
+                o.freed += size;
+                o.deleted += 1;
+            }
+            Err(_) => o.skipped += 1, // verrouillé / en cours d'utilisation
+        }
+    }
+    // remove_dir n'efface QUE des dossiers vides : impossible de perdre un contenu ici.
+    for d in &s.dirs {
+        if let Ok(md) = fs::symlink_metadata(d) {
+            if !safety::is_reparse(&md) && guard.check(d).is_ok() {
+                let _ = fs::remove_dir(d);
+            }
+        }
+    }
+    logx::log(
+        "NETTOYAGE",
+        &format!("{} : {} fichiers, {} libérés, {} ignorés", t.name, o.deleted, ui::fmt_bytes(o.freed), o.skipped),
+    );
+    o
+}
+
+// ───────────────────────────── API (fenêtre + CLI) ─────────────────────────────
+
+/// Résultat d'une analyse complète : une entrée `scans[i]` par `targets[i]`.
+pub struct ScanSet {
+    pub targets: Vec<Target>,
+    pub scans: Vec<Scan>,
+}
+
+impl ScanSet {
+    /// Éléments nettoyables (taille > 0, non bloqués).
+    pub fn selectable(&self) -> Vec<usize> {
+        (0..self.targets.len())
+            .filter(|&i| self.scans[i].bytes > 0 && self.scans[i].blocked.is_none())
+            .collect()
+    }
+    /// Éléments ignorés pour la sécurité (appli ouverte, droits admin…).
+    pub fn blocked(&self) -> Vec<usize> {
+        (0..self.targets.len())
+            .filter(|&i| self.scans[i].bytes > 0 && self.scans[i].blocked.is_some())
+            .collect()
+    }
+}
+
+/// Analyse toutes les cibles en parallèle (lecture seule).
+pub fn scan_all() -> ScanSet {
+    let guard = Guard::new();
+    let running = Running::snapshot();
+    let targets = catalog();
+    let scans: Vec<Scan> = std::thread::scope(|sc| {
+        let handles: Vec<_> = targets
+            .iter()
+            .map(|t| sc.spawn(|| scan_target(t, &running, &guard)))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+    });
+    ScanSet { targets, scans }
+}
+
+/// Supprime les éléments choisis. `progress(fait, total, élément en cours)`.
+pub fn clean_items(set: &ScanSet, chosen: &[usize], progress: &mut dyn FnMut(u64, u64, &str)) -> Outcome {
+    let guard = Guard::new();
+    let total: u64 = chosen.iter().map(|&i| (set.scans[i].files.len() as u64).max(1)).sum();
+    let mut done = 0u64;
+    let mut sum = Outcome::default();
+    for &i in chosen {
+        let t = &set.targets[i];
+        progress(done, total, &t.name);
+        let mut n = 0u64;
+        let o = {
+            let mut tick = |k: u64| {
+                n += k;
+                if n % 200 == 0 || k > 1 {
+                    progress(done + n, total, &t.name);
+                }
+            };
+            delete_scan(t, &set.scans[i], &guard, &mut tick)
+        };
+        done += (set.scans[i].files.len() as u64).max(1);
+        progress(done, total, &t.name);
+        sum.freed += o.freed;
+        sum.deleted += o.deleted;
+        sum.skipped += o.skipped;
+    }
+    sum
+}
+
+// ───────────────────────────── Commande ─────────────────────────────
+
+pub struct CleanReport {
+    pub freed: u64,
+}
+
+pub fn run(opts: &Opts, include_all: bool) -> CleanReport {
+    ui::header("Nettoyage des fichiers inutiles");
+    if !sys::is_admin() {
+        ui::require_admin_note();
+    }
+
+    let sp = ui::spinner("Analyse des caches et fichiers temporaires…");
+    let set = scan_all();
+    let (targets, scans) = (&set.targets, &set.scans);
+    sp.finish_and_clear();
+
+    // Liste des éléments sélectionnables et bloqués.
+    let mut selectable: Vec<usize> = Vec::new();
+    let mut blocked: Vec<usize> = Vec::new();
+    for (i, s) in scans.iter().enumerate() {
+        if s.bytes == 0 {
+            continue;
+        }
+        if s.blocked.is_some() {
+            blocked.push(i);
+        } else {
+            selectable.push(i);
+        }
+    }
+
+    if selectable.is_empty() && blocked.is_empty() {
+        ui::ok("Rien à nettoyer : votre système est déjà propre.");
+        return CleanReport { freed: 0 };
+    }
+
+    if !blocked.is_empty() {
+        ui::sub("Ignorés pour votre sécurité");
+        for &i in &blocked {
+            ui::warn(&format!(
+                "{} — {} ({})",
+                targets[i].name,
+                ui::fmt_bytes(scans[i].bytes),
+                scans[i].blocked.as_deref().unwrap_or("")
+            ));
+        }
+        println!();
+    }
+
+    if selectable.is_empty() {
+        ui::info("Fermez les applications indiquées puis relancez le nettoyage.");
+        return CleanReport { freed: 0 };
+    }
+
+    let items: Vec<String> = selectable
+        .iter()
+        .map(|&i| {
+            let t = &targets[i];
+            let mut s = format!(
+                "{:<13} {:<50} {:>9}",
+                t.category.label(),
+                t.name,
+                ui::fmt_bytes(scans[i].bytes)
+            );
+            if let Some(n) = t.note {
+                s.push_str(&format!("  {}", style(format!("({n})")).dim()));
+            }
+            s
+        })
+        .collect();
+    let defaults: Vec<bool> = selectable
+        .iter()
+        .map(|&i| include_all && targets[i].kind_is_safe_for_all() || targets[i].default_on)
+        .collect();
+
+    let chosen: Vec<usize> = if opts.yes {
+        selectable.iter().zip(&defaults).filter(|(_, d)| **d).map(|(i, _)| *i).collect()
+    } else {
+        match ui::multi_select("Que voulez-vous nettoyer ?", &items, &defaults) {
+            Some(sel) => sel.into_iter().map(|k| selectable[k]).collect(),
+            None => {
+                ui::info("Nettoyage annulé.");
+                return CleanReport { freed: 0 };
+            }
+        }
+    };
+    if chosen.is_empty() {
+        ui::info("Aucun élément sélectionné.");
+        return CleanReport { freed: 0 };
+    }
+
+    let total: u64 = chosen.iter().map(|&i| scans[i].bytes).sum();
+    let nfiles: u64 = chosen.iter().map(|&i| scans[i].files.len() as u64).sum();
+
+    if opts.dry_run {
+        ui::sub("Aperçu (aucun fichier supprimé)");
+        let list = logx::data_dir().join("apercu-nettoyage.txt");
+        let mut txt = String::new();
+        for &i in &chosen {
+            ui::dry(&format!("{} — {}", targets[i].name, ui::fmt_bytes(scans[i].bytes)));
+            txt.push_str(&format!("## {} ({})\r\n", targets[i].name, ui::fmt_bytes(scans[i].bytes)));
+            for (p, sz) in &scans[i].files {
+                txt.push_str(&format!("{}\t{}\r\n", p.display(), sz));
+            }
+        }
+        let _ = fs::write(&list, txt);
+        println!();
+        ui::ok(&format!("Espace récupérable : {}", style(ui::fmt_bytes(total)).green().bold()));
+        ui::dim(&format!("Liste détaillée des fichiers : {}", list.display()));
+        return CleanReport { freed: 0 };
+    }
+
+    if !ui::confirm(
+        &format!("Supprimer {} ({} fichiers) ?", ui::fmt_bytes(total), nfiles),
+        true,
+        opts.yes,
+    ) {
+        ui::info("Nettoyage annulé.");
+        return CleanReport { freed: 0 };
+    }
+
+    let pb = ui::progress(nfiles.max(1), "Nettoyage");
+    let sum = clean_items(&set, &chosen, &mut |done, total, _| {
+        pb.set_length(total);
+        pb.set_position(done);
+    });
+    pb.finish_and_clear();
+
+    ui::ok(&format!(
+        "{} libérés ({} fichiers supprimés)",
+        style(ui::fmt_bytes(sum.freed)).green().bold(),
+        sum.deleted
+    ));
+    if sum.skipped > 0 {
+        ui::dim(&format!(
+            "{} fichiers en cours d'utilisation ont été laissés en place (normal).",
+            sum.skipped
+        ));
+    }
+    CleanReport { freed: sum.freed }
+}
+
+impl Target {
+    /// Avec --all : on coche aussi les caches GPU et dev, mais JAMAIS la corbeille.
+    fn kind_is_safe_for_all(&self) -> bool {
+        !matches!(self.kind, Kind::RecycleBin)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::windows::process::CommandExt;
+
+    fn tmpdir(name: &str) -> PathBuf {
+        let d = sys::env_path("TEMP").unwrap().join(format!("optimole-test-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn walk_never_follows_junctions_and_keeps_docs() {
+        let root = tmpdir("walk");
+        let cache = root.join("cache");
+        let outside = root.join("outside");
+        fs::create_dir_all(cache.join("sub")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(cache.join("a.tmp"), b"xx").unwrap();
+        fs::write(cache.join("sub").join("b.bin"), b"yyy").unwrap();
+        fs::write(cache.join("rapport.docx"), b"doc").unwrap();
+        fs::write(outside.join("precieux.txt"), b"zzz").unwrap();
+        // Jonction cache\lien -> outside
+        let st = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(cache.join("lien"))
+            .arg(&outside)
+            .creation_flags(0x0800_0000)
+            .status()
+            .unwrap();
+        assert!(st.success());
+
+        let guard = Guard::new();
+        let cfg = WalkCfg {
+            guard: &guard,
+            cutoff: SystemTime::now() + Duration::from_secs(60),
+            keep_docs: true,
+            exts: None,
+            prefix: None,
+            recursive: true,
+        };
+        let mut s = Scan::default();
+        walk(&cache, &cfg, 0, &mut s);
+        let names: Vec<String> = s.files.iter().map(|(p, _)| p.file_name().unwrap().to_string_lossy().into()).collect();
+        assert!(names.contains(&"a.tmp".to_string()));
+        assert!(names.contains(&"b.bin".to_string()));
+        assert!(!names.contains(&"rapport.docx".to_string()), "document protégé");
+        assert!(!names.contains(&"precieux.txt".to_string()), "jonction suivie !");
+        assert!(!s.dirs.iter().any(|d| d.ends_with("lien")));
+        let _ = fs::remove_dir(cache.join("lien"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn young_files_are_kept() {
+        let root = tmpdir("age");
+        fs::write(root.join("neuf.tmp"), b"x").unwrap();
+        let guard = Guard::new();
+        let cfg = WalkCfg {
+            guard: &guard,
+            cutoff: SystemTime::now() - Duration::from_secs(2 * 86_400),
+            keep_docs: true,
+            exts: None,
+            prefix: None,
+            recursive: true,
+        };
+        let mut s = Scan::default();
+        walk(&root, &cfg, 0, &mut s);
+        assert!(s.files.is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn catalog_never_targets_personal_folders() {
+        let guard = Guard::new();
+        for t in catalog() {
+            if let Kind::Dirs(d) | Kind::Files { dirs: d, .. } = &t.kind {
+                for dir in d {
+                    for f in safety::user_folders() {
+                        assert!(!safety::under(&safety::norm(dir), &safety::norm(&f)), "{} -> {:?}", t.name, dir);
+                    }
+                    assert!(guard.check(&dir.join("x")).is_ok() || !dir.exists(), "{} hors zone: {:?}", t.name, dir);
+                }
+            }
+        }
+    }
+}
