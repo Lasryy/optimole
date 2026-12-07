@@ -35,6 +35,8 @@ the care of the first.
 - **Read first, act second.** Nothing changes until you press a button, and you see sizes and settings before.
 - **Reversible.** Original values are saved before every change; a restore point is offered too.
 - **Six languages.** English, Français, Español, Deutsch, Português, Italiano — picked from Windows.
+- **Answers "why is my PC slow?"** Live CPU, memory, drive and network readings, the apps eating them,
+  what fills each drive, and a game session that hands the whole machine to your game.
 
 ## What it does
 
@@ -56,6 +58,14 @@ the care of the first.
     <td><b>One-click optimise.</b> Cleanup, recommended settings and quick care — reviewed before it runs.</td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/12-disk-space.png" alt="Disk space"></td>
+    <td><img src="docs/screenshots/13-game-session.png" alt="Game session"></td>
+  </tr>
+  <tr>
+    <td><b>Disk space.</b> What fills C:, D: and every other drive, folder by folder, with the largest files. Read-only.</td>
+    <td><b>Game session.</b> Pauses the background apps you pick and frees their memory; everything resumes after.</td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/07-tuning-dark.png" alt="Tuning"></td>
     <td><img src="docs/screenshots/08-startup.png" alt="Startup apps"></td>
   </tr>
@@ -68,12 +78,28 @@ the care of the first.
     <td><img src="docs/screenshots/00-loading.png" alt="Scanning caches"></td>
   </tr>
   <tr>
-    <td><b>Repair.</b> DNS flush, standby-memory purge, SSD TRIM, DISM and SFC — with live progress.</td>
+    <td><b>Repair.</b> DNS flush, standby-memory purge, SSD TRIM, DISM and SFC, plus optional weekly auto-care.</td>
     <td><b>Calm loading states.</b> Scans show the shape of what's coming, never a frozen window.</td>
   </tr>
 </table>
 
 The interface follows the Windows light or dark theme, and respects the Windows "Animation effects" setting.
+`Ctrl+1` … `Ctrl+8` jump between sections.
+
+### When the PC feels slow
+
+- **Live overview.** CPU, memory, drives and network refresh every 1.5 s, with the programs using the most
+  memory and CPU right now, and a running total of the space OptiMole has freed.
+- **Disk space.** Scans any fixed drive (C:, D:, …) and explains the big items it recognises: `hiberfil.sys`,
+  `Windows.old`, WinSxS, Steam libraries, `node_modules`, Docker and Android emulator disks, AI models…
+  It links to the section that can deal with them, or opens the folder in Explorer. It never deletes anything.
+- **Game session.** Pauses the apps you choose (cloud sync, chat, launchers you don't need while playing),
+  pushes their memory out of RAM, can purge standby memory and switch to high performance — then puts it all
+  back when you end the session or close OptiMole. System, security, audio, driver, anti-cheat, Discord and
+  game-launcher processes are never offered. The session is saved to disk before anything is paused, so a
+  crash can't leave apps frozen: they resume the next time OptiMole starts.
+- **Weekly auto-care (optional).** A Windows scheduled task that runs the default-safe cleanup on Sunday,
+  only on mains power. Off until you turn it on in Repair; turning it off removes the task.
 
 ## Safety first
 
@@ -86,6 +112,7 @@ OptiMole is built around one rule: **never break Windows, never touch your files
 | Skip files that are in use, and documents found in temp folders | Follow symlinks or junctions out of a cache folder |
 | Back up every registry value and power setting it changes | Run a "registry cleaner", disable Defender, SysMain or indexing, or reset Winsock |
 | Ask before emptying the Recycle Bin | Pre-select the Recycle Bin, GPU shader caches or developer caches |
+| Resume every paused app when a game session ends, even after a crash | Pause system, security, audio, anti-cheat or driver processes |
 
 Everything it does is logged in `%LOCALAPPDATA%\OptiMole\logs`, and backups live in
 `%LOCALAPPDATA%\OptiMole\sauvegarde.json`.
@@ -98,9 +125,13 @@ Everything it does is logged in `%LOCALAPPDATA%\OptiMole\logs`, and backups live
 3. For the full feature set (system temp files, multimedia scheduler, TRIM…), use **Run as administrator**
    in the sidebar.
 
+OptiMole checks GitHub once per launch for a newer release and shows a quiet notice in the sidebar; it never
+downloads or installs anything by itself. **Stop checking** in that notice turns it off for good.
+
 ### Command line
 
-`optimole-cli.exe` exposes the same engine for scripts:
+`optimole-cli.exe` exposes the same engine for scripts, in French or English (following Windows).
+Run it without arguments for an interactive menu:
 
 ```powershell
 optimole-cli diagnose
@@ -122,6 +153,21 @@ cargo test
 
 The binaries land in `target/release/`: `OptiMole.exe` (app) and `optimole-cli.exe` (command line).
 
+### Releases
+
+Every push is built, tested and linted by GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)). Pushing a
+version tag publishes a release ([`release.yml`](.github/workflows/release.yml)):
+
+```powershell
+# after setting the same version in Cargo.toml
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+The workflow checks that the tag matches `Cargo.toml`, attaches both executables and a `SHA256SUMS.txt`, and
+uses `docs/release-notes/<tag>.md` as the release text when it exists. The executables aren't code-signed;
+[`docs/SIGNING.md`](docs/SIGNING.md) explains the options.
+
 ## Translating
 
 French and English live in the code (`tr("Français", "English")`). Other languages are plain files in
@@ -131,13 +177,18 @@ French and English live in the code (`tr("Français", "English")`). Other langua
 python tools/extract_strings.py es   # lists English texts missing from locales/es.tsv
 ```
 
-A new language also needs one entry in `Lang` in [`src/i18n.rs`](src/i18n.rs).
+A new language also needs one entry in `Lang` in [`src/i18n.rs`](src/i18n.rs). `cargo test` fails if a
+language file is missing a text or a `{0}` placeholder, so nothing ships half-translated.
 
 ## Project layout
 
 ```
 src/
   lib.rs, clean.rs, optimize.rs, startup.rs, maintenance.rs, diagnose.rs   the engine
+  diskmap.rs     drive scan (read-only)
+  gamesession.rs pause and resume background apps
+  autocare.rs    weekly scheduled cleanup, space-freed history
+  update.rs      new-release check
   safety.rs      what may never be deleted
   backup.rs      backups and restore
   i18n.rs        languages
@@ -172,5 +223,9 @@ d'agir, chaque réglage est sauvegardé et annulable en un clic.
 - « Passer en administrateur », dans la barre latérale, débloque toutes les fonctions.
 - Vos documents, photos, mots de passe et sessions ne sont jamais touchés, même si vos dossiers sont sur un
   autre disque.
+- **Mon PC rame ?** La vue d'ensemble montre en direct processeur, mémoire, disques et réseau, et les
+  programmes qui les occupent. **Espace disque** explique ce qui remplit C:, D: et les autres disques (sans
+  rien supprimer). **Session de jeu** met en pause les applis de fond choisies le temps de jouer, puis les
+  relance. L'**entretien automatique** hebdomadaire est facultatif.
 
 <p align="center"><img src="docs/screenshots/10-vue-ensemble-fr.png" alt="Vue d'ensemble en français" width="80%"></p>
