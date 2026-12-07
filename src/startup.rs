@@ -53,21 +53,21 @@ fn sources() -> Vec<Source> {
             kind: SrcKind::Registry(r"Software\Microsoft\Windows\CurrentVersion\Run"),
             folder: None,
             approved: "Run",
-            label: "utilisateur",
+            label: crate::i18n::trc("utilisateur", "this user"),
         },
         Source {
             hive: Hive::Hklm,
             kind: SrcKind::Registry(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"),
             folder: None,
             approved: "Run",
-            label: "tous les utilisateurs",
+            label: crate::i18n::trc("tous les utilisateurs", "all users"),
         },
         Source {
             hive: Hive::Hklm,
             kind: SrcKind::Registry(r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"),
             folder: None,
             approved: "Run32",
-            label: "tous les utilisateurs",
+            label: crate::i18n::trc("tous les utilisateurs", "all users"),
         },
     ];
     if let Some(a) = sys::env_path("APPDATA") {
@@ -76,7 +76,7 @@ fn sources() -> Vec<Source> {
             kind: SrcKind::Folder,
             folder: Some(a.join(r"Microsoft\Windows\Start Menu\Programs\Startup")),
             approved: "StartupFolder",
-            label: "dossier Démarrage",
+            label: crate::i18n::trc("dossier Démarrage", "Startup folder"),
         });
     }
     if let Some(p) = sys::env_path("ProgramData") {
@@ -85,7 +85,7 @@ fn sources() -> Vec<Source> {
             kind: SrcKind::Folder,
             folder: Some(p.join(r"Microsoft\Windows\Start Menu\Programs\StartUp")),
             approved: "StartupFolder",
-            label: "dossier Démarrage commun",
+            label: crate::i18n::trc("dossier Démarrage commun", "common Startup folder"),
         });
     }
     v
@@ -222,26 +222,30 @@ pub fn count_enabled() -> usize {
 }
 
 pub fn run(opts: &Opts, list_only: bool) {
-    ui::header("Programmes au démarrage");
+    use crate::i18n::{trc, trcf};
+    ui::header(trc("Programmes au démarrage", "Startup programs"));
     let entries = list();
     if entries.is_empty() {
-        ui::ok("Aucun programme ne se lance au démarrage.");
+        ui::ok(trc("Aucun programme ne se lance au démarrage.", "No program starts with Windows."));
         return;
     }
     let enabled = entries.iter().filter(|e| e.enabled).count();
-    ui::info(&format!("{} programme(s) actif(s) au démarrage sur {}.", enabled, entries.len()));
-    ui::dim("Chaque programme en moins = Windows démarre plus vite et consomme moins de RAM.");
+    ui::info(&trcf("{0} programme(s) actif(s) au démarrage sur {1}.", "{0} of {1} startup program(s) enabled.", &[&enabled, &entries.len()]));
+    ui::dim(trc(
+        "Chaque programme en moins = Windows démarre plus vite et consomme moins de RAM.",
+        "Each program fewer = Windows starts faster and uses less RAM.",
+    ));
     println!();
     for e in &entries {
         let state = if e.essential {
-            style("système  ").blue().to_string()
+            style(trc("système  ", "system   ")).blue().to_string()
         } else if e.enabled {
-            style("actif    ").green().to_string()
+            style(trc("actif    ", "enabled  ")).green().to_string()
         } else {
-            style("désactivé").dim().to_string()
+            style(trc("désactivé", "disabled ")).dim().to_string()
         };
         let hint = if e.enabled && e.suggested_off && !e.essential {
-            style(" ← peut être désactivé").yellow().to_string()
+            style(trc(" ← peut être désactivé", " ← can be disabled")).yellow().to_string()
         } else {
             String::new()
         };
@@ -272,7 +276,11 @@ pub fn run(opts: &Opts, list_only: bool) {
     let chosen = if opts.yes {
         editable.iter().zip(&defaults).filter(|(_, d)| **d).map(|(k, _)| *k).collect::<Vec<_>>()
     } else {
-        match ui::multi_select("Cochez les programmes à LANCER au démarrage (décochés = désactivés)", &items, &defaults) {
+        match ui::multi_select(
+            trc("Cochez les programmes à LANCER au démarrage (décochés = désactivés)", "Tick the programs that should START with Windows (unticked = disabled)"),
+            &items,
+            &defaults,
+        ) {
             Some(s) => s.into_iter().map(|k| editable[k]).collect(),
             None => return,
         }
@@ -286,23 +294,23 @@ pub fn run(opts: &Opts, list_only: bool) {
         if want == e.enabled {
             continue;
         }
-        let verb = if want { "Réactiver" } else { "Désactiver" };
         if opts.dry_run {
-            ui::dry(&format!("{verb} : {}", e.name));
+            let verb = if want { trc("Réactiver : {0}", "Enable: {0}") } else { trc("Désactiver : {0}", "Disable: {0}") };
+            ui::dry(&verb.replace("{0}", &e.name));
             continue;
         }
         match set_enabled(e, want, &mut store) {
             Ok(()) => {
-                ui::ok(&format!("{} : {}", if want { "Réactivé" } else { "Désactivé" }, e.name));
+                ui::ok(&if want { trcf("Réactivé : {0}", "Enabled: {0}", &[&e.name]) } else { trcf("Désactivé : {0}", "Disabled: {0}", &[&e.name]) });
                 changed += 1;
             }
-            Err(x) => ui::warn(&format!("{} — ignoré : {x}", e.name)),
+            Err(x) => ui::warn(&trcf("{0} — ignoré : {1}", "{0} — skipped: {1}", &[&e.name, &x])),
         }
     }
     if changed == 0 && !opts.dry_run {
-        ui::info("Aucun changement.");
+        ui::info(trc("Aucun changement.", "No change."));
     } else if changed > 0 {
-        ui::ok("Pris en compte au prochain démarrage. Réversible à tout moment.");
+        ui::ok(trc("Pris en compte au prochain démarrage. Réversible à tout moment.", "Takes effect at the next start. Reversible at any time."));
     }
 }
 

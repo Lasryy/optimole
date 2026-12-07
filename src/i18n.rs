@@ -157,6 +157,24 @@ pub fn trf(fr: &'static str, en: &'static str, args: &[&dyn Display]) -> String 
     s
 }
 
+/// Ligne de commande : français ou anglais seulement (la console n'est pas traduite ailleurs).
+pub fn trc(fr: &'static str, en: &'static str) -> &'static str {
+    if is_fr() {
+        fr
+    } else {
+        en
+    }
+}
+
+/// `trc` avec paramètres `{0}`, `{1}`…
+pub fn trcf(fr: &'static str, en: &'static str, args: &[&dyn Display]) -> String {
+    let mut s = trc(fr, en).to_string();
+    for (i, a) in args.iter().enumerate() {
+        s = s.replace(&format!("{{{i}}}"), &a.to_string());
+    }
+    s
+}
+
 /// Liste de tous les textes anglais d'une langue absents de son fichier (pour les traducteurs).
 pub fn missing(l: Lang, english: &[&str]) -> Vec<String> {
     let t = table(l);

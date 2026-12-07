@@ -1,7 +1,7 @@
 //! « Pourquoi mon PC rame ? » : analyse en lecture seule (rien n'est modifié)
 //! et recommandations concrètes.
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trc};
 use console::style;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -348,7 +348,7 @@ pub fn collect() -> Report {
 
 /// Affichage console.
 pub fn print(r: &Report) {
-    ui::sub("Système");
+    ui::sub(trc("Système", "System"));
     ui::dim(&r.os);
     ui::dim(&format!("{} ({} threads)", r.cpu_name, r.threads));
     println!();
@@ -365,15 +365,16 @@ pub fn print(r: &Report) {
         }
     }
     println!();
-    ui::sub("Programmes les plus gourmands");
-    println!("  {}", style("Mémoire").dim());
+    ui::sub(trc("Programmes les plus gourmands", "Heaviest programs"));
+    println!("  {}", style(trc("Mémoire", "Memory")).dim());
     for (name, mem, cnt) in &r.top_mem {
         let c = if *cnt > 1 { format!(" ×{cnt}") } else { String::new() };
         println!("  {:<28} {:>10}", format!("{name}{c}"), ui::fmt_bytes(*mem));
     }
-    println!("  {}", style("Processeur").dim());
+    println!("  {}", style(trc("Processeur", "Processor")).dim());
     for (name, c) in &r.top_cpu {
-        println!("  {:<28} {:>9} %", name, format!("{c:.1}").replace('.', ","));
+        let pct = format!("{c:.1}");
+        println!("  {:<28} {:>9} %", name, if crate::i18n::is_fr() { pct.replace('.', ",") } else { pct });
     }
     println!();
     let sc = match r.score {
@@ -381,7 +382,7 @@ pub fn print(r: &Report) {
         55..=79 => style(format!("{}/100", r.score)).yellow().bold(),
         _ => style(format!("{}/100", r.score)).red().bold(),
     };
-    println!("  Note de santé : {sc}");
+    println!("  {} {sc}", trc("Note de santé :", "Health score:"));
 }
 
 pub struct Summary {
@@ -390,9 +391,9 @@ pub struct Summary {
 }
 
 pub fn run() -> Summary {
-    ui::header("Analyse : qu'est-ce qui ralentit le PC ?");
-    ui::dim("Lecture seule : rien n'est modifié pendant l'analyse.");
-    let sp = ui::spinner("Mesure du processeur, de la mémoire et des disques…");
+    ui::header(trc("Analyse : qu'est-ce qui ralentit le PC ?", "Analysis: what is slowing the PC down?"));
+    ui::dim(trc("Lecture seule : rien n'est modifié pendant l'analyse.", "Read-only: nothing is changed during the analysis."));
+    let sp = ui::spinner(trc("Mesure du processeur, de la mémoire et des disques…", "Measuring processor, memory and drives…"));
     let r = collect();
     sp.finish_and_clear();
     print(&r);

@@ -1,6 +1,7 @@
 //! OptiMole en ligne de commande (optimole-cli.exe).
 //! Sans argument : menu interactif en console. Sinon : `optimole-cli --help`.
 
+use optimole::i18n::{trc, trcf};
 use optimole::{clean, diagnose, logx, maintenance, optimize, startup, sys, ui, Opts};
 
 use clap::{Parser, Subcommand};
@@ -11,10 +12,10 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "optimole-cli",
     version,
-    about = "Nettoyage et optimisation sûrs pour Windows 10/11",
-    long_about = "OptiMole nettoie les fichiers inutiles et optimise Windows sans jamais toucher à vos \
-                  fichiers personnels. Chaque optimisation est sauvegardée et annulable.\n\n\
-                  Sans argument : menu interactif."
+    about = "Safe cleanup and tuning for Windows 10/11 · Nettoyage et optimisation sûrs",
+    long_about = "OptiMole removes junk files and tunes Windows without ever touching your personal \
+                  files. Every setting is backed up and can be undone.\n\n\
+                  No argument: interactive menu, in French or English depending on Windows."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -23,54 +24,54 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Tout-en-un : analyse, nettoyage, optimisations recommandées, maintenance rapide
+    /// All-in-one: analysis, cleanup, recommended tuning, quick maintenance
     Full {
         #[arg(long)]
         dry_run: bool,
         #[arg(short, long)]
         yes: bool,
-        /// Utiliser le profil Gaming au lieu du profil Recommandé
+        /// Use the Gaming profile instead of Recommended
         #[arg(long)]
         gaming: bool,
     },
-    /// Analyser ce qui ralentit le PC (lecture seule)
+    /// Find what slows the PC down (read-only)
     Diagnose,
-    /// Nettoyer les caches, fichiers temporaires et journaux
+    /// Clean caches, temporary files and logs
     Clean {
         #[arg(long)]
         dry_run: bool,
         #[arg(short, long)]
         yes: bool,
-        /// Pré-cocher aussi les caches GPU et développement (jamais la corbeille)
+        /// Also pre-select GPU and developer caches (never the Recycle Bin)
         #[arg(long)]
         all: bool,
     },
-    /// Appliquer des réglages Windows (sauvegardés, annulables)
+    /// Apply Windows settings (backed up, reversible)
     Optimize {
         #[arg(long)]
         dry_run: bool,
         #[arg(short, long)]
         yes: bool,
-        /// Profil Gaming (sinon : Recommandé, ou choix interactif)
+        /// Gaming profile (otherwise Recommended, or interactive choice)
         #[arg(long)]
         gaming: bool,
     },
-    /// Gérer les programmes lancés au démarrage
+    /// Manage programs that start with Windows
     Startup {
-        /// Afficher seulement la liste
+        /// Only show the list
         #[arg(long)]
         list: bool,
         #[arg(long)]
         dry_run: bool,
     },
-    /// Réparation et maintenance (DNS, mémoire, TRIM, DISM, sfc)
+    /// Repair and maintenance (DNS, memory, TRIM, DISM, sfc)
     Repair {
         #[arg(long)]
         dry_run: bool,
         #[arg(short, long)]
         yes: bool,
     },
-    /// Annuler des optimisations (remettre les réglages d'origine)
+    /// Undo settings (put the original values back)
     Restore {
         #[arg(long)]
         dry_run: bool,
@@ -112,9 +113,9 @@ fn run_cmd(cmd: Cmd) {
 
 /// Parcours tout-en-un, avec une confirmation à chaque étape.
 fn full(opts: &Opts, gaming: Option<bool>) {
-    ui::header("Optimisation complète");
+    ui::header(trc("Optimisation complète", "Full optimisation"));
     if opts.dry_run {
-        ui::dry("Mode aperçu : rien ne sera supprimé ni modifié.");
+        ui::dry(trc("Mode aperçu : rien ne sera supprimé ni modifié.", "Preview mode: nothing will be deleted or changed."));
     }
     if !sys::is_admin() {
         ui::require_admin_note();
@@ -136,27 +137,24 @@ fn full(opts: &Opts, gaming: Option<bool>) {
     let tuned = optimize::run(opts, Some(profile));
     maintenance::run(opts, true);
 
-    ui::header("Bilan");
-    ui::info(&format!("Note de santé avant : {}/100", before.score));
+    ui::header(trc("Bilan", "Summary"));
+    ui::info(&trcf("Note de santé avant : {0}/100", "Health score before: {0}/100", &[&before.score]));
     if !opts.dry_run {
-        ui::ok(&format!("Espace libéré : {}", ui::fmt_bytes(cleaned.freed)));
-        ui::ok(&format!("Optimisations appliquées : {}", tuned.applied));
+        ui::ok(&trcf("Espace libéré : {0}", "Space freed: {0}", &[&ui::fmt_bytes(cleaned.freed)]));
+        ui::ok(&trcf("Optimisations appliquées : {0}", "Settings applied: {0}", &[&tuned.applied]));
         if tuned.needs_reboot {
-            ui::warn("Redémarrez le PC pour profiter de toutes les optimisations.");
+            ui::warn(trc("Redémarrez le PC pour profiter de toutes les optimisations.", "Restart the PC to get the full benefit."));
         }
     }
     let manual: Vec<&diagnose::Finding> = before
         .findings
         .iter()
         .filter(|f| f.sev >= diagnose::Sev::Warn)
-        // Ce que le parcours automatique ne règle pas lui-même.
-        .filter(|f| {
-            let t = f.title.to_lowercase();
-            !(t.contains("game bar") || t.contains("fichiers temporaires") || t.contains("au démarrage"))
-        })
+        // Ce que le parcours automatique ne règle pas lui-même (nettoyage et réglages sont faits).
+        .filter(|f| !matches!(f.goto, Some(diagnose::Goto::Clean | diagnose::Goto::Optimize)))
         .collect();
     if !manual.is_empty() {
-        ui::sub("À faire par vous-même");
+        ui::sub(trc("À faire par vous-même", "Left for you to do"));
         for m in manual {
             ui::warn(&m.title);
             if let Some(fx) = &m.fix {
@@ -164,7 +162,7 @@ fn full(opts: &Opts, gaming: Option<bool>) {
             }
         }
     }
-    ui::dim(&format!("Journal : {}", logx::log_path().display()));
+    ui::dim(&trcf("Journal : {0}", "Log: {0}", &[&logx::log_path().display()]));
 }
 
 fn menu() {
@@ -172,25 +170,25 @@ fn menu() {
         ui::banner();
         let admin = sys::is_admin();
         let mut items: Vec<&str> = vec![
-            "Optimisation complète (recommandé)",
-            "Analyser ce qui ralentit le PC",
-            "Nettoyer les fichiers inutiles",
-            "Optimiser Windows (performances, jeux, réactivité)",
-            "Programmes au démarrage",
-            "Réparer / maintenance (lags, SSD, fichiers système)",
-            "Annuler des optimisations",
-            "Aperçu sans risque d'un nettoyage (dry-run)",
+            trc("Optimisation complète (recommandé)", "Full optimisation (recommended)"),
+            trc("Analyser ce qui ralentit le PC", "Find what slows the PC down"),
+            trc("Nettoyer les fichiers inutiles", "Clean junk files"),
+            trc("Optimiser Windows (performances, jeux, réactivité)", "Tune Windows (performance, games, responsiveness)"),
+            trc("Programmes au démarrage", "Startup programs"),
+            trc("Réparer / maintenance (lags, SSD, fichiers système)", "Repair / maintenance (lag, SSD, system files)"),
+            trc("Annuler des optimisations", "Undo settings"),
+            trc("Aperçu sans risque d'un nettoyage (dry-run)", "Risk-free cleanup preview (dry run)"),
         ];
         if !admin {
-            items.push("Relancer en administrateur (débloque tout)");
+            items.push(trc("Relancer en administrateur (débloque tout)", "Restart as administrator (unlocks everything)"));
         }
-        items.push("Quitter");
+        items.push(trc("Quitter", "Quit"));
 
         println!();
-        let Some(choice) = ui::select("Que voulez-vous faire ?", &items, 0) else {
+        let Some(choice) = ui::select(trc("Que voulez-vous faire ?", "What do you want to do?"), &items, 0) else {
             return;
         };
-        let label = items[choice];
+        let relaunch = !admin && choice == 8;
         let opts = Opts::default();
         match choice {
             0 => full(&opts, None),
@@ -209,11 +207,11 @@ fn menu() {
             7 => {
                 clean::run(&Opts { dry_run: true, yes: false }, false);
             }
-            _ if label.starts_with("Relancer") => {
+            _ if relaunch => {
                 if sys::relaunch_as_admin("") {
                     return;
                 }
-                ui::err("Élévation refusée ou impossible.");
+                ui::err(trc("Élévation refusée ou impossible.", "Elevation refused or not possible."));
             }
             _ => return,
         }

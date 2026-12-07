@@ -3,7 +3,7 @@
 //! destructrice : pas de réinitialisation Winsock, pas de reconstruction
 //! d'index ou de cache d'icônes à l'insu de l'utilisateur.
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trc};
 use console::style;
 
 use crate::{logx, sys, ui, Opts};
@@ -185,7 +185,7 @@ pub fn run_task(t: &Task, p: Progress) -> Result<String, String> {
 /// Crée un point de restauration système (filet de sécurité supplémentaire).
 pub fn restore_point() -> Result<String, String> {
     if !sys::is_admin() {
-        return Err("droits administrateur requis".into());
+        return Err(tr("droits administrateur requis", "administrator rights required").into());
     }
     let (ok, out) = sys::powershell(
         "Checkpoint-Computer -Description 'OptiMole' -RestorePointType 'MODIFY_SETTINGS' \
@@ -204,7 +204,7 @@ pub fn restore_point() -> Result<String, String> {
 
 /// Version console.
 pub fn create_restore_point() -> bool {
-    let sp = ui::spinner("Création d'un point de restauration système…");
+    let sp = ui::spinner(trc("Création d'un point de restauration système…", "Creating a system restore point…"));
     let r = restore_point();
     sp.finish_and_clear();
     match r {
@@ -214,14 +214,17 @@ pub fn create_restore_point() -> bool {
         }
         Err(e) => {
             ui::warn(&e);
-            ui::dim("Les réglages d'OptiMole restent annulables via « Annuler des optimisations ».");
+            ui::dim(trc(
+                "Les réglages d'OptiMole restent annulables via « Annuler des optimisations ».",
+                "OptiMole's settings can still be undone from “Undo settings”.",
+            ));
             false
         }
     }
 }
 
 pub fn run(opts: &Opts, only_quick: bool) {
-    ui::header("Réparation et maintenance");
+    ui::header(trc("Réparation et maintenance", "Repair and maintenance"));
     if !sys::is_admin() {
         ui::require_admin_note();
     }
@@ -250,7 +253,7 @@ pub fn run(opts: &Opts, only_quick: bool) {
     let chosen: Vec<usize> = if opts.yes {
         avail.iter().zip(&defaults).filter(|(_, d)| **d).map(|(i, _)| *i).collect()
     } else {
-        match ui::multi_select("Que voulez-vous lancer ?", &items, &defaults) {
+        match ui::multi_select(trc("Que voulez-vous lancer ?", "What do you want to run?"), &items, &defaults) {
             Some(s) => s.into_iter().map(|k| avail[k]).collect(),
             None => return,
         }

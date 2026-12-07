@@ -184,7 +184,7 @@ pub fn restore_item(it: &Item) -> Result<(), String> {
     match it {
         Item::Reg { hive, path, name, old } => {
             if *hive == Hive::Hklm && !sys::is_admin() {
-                return Err("droits administrateur requis".into());
+                return Err(crate::i18n::tr("droits administrateur requis", "administrator rights required").into());
             }
             let r = match old {
                 Some(v) => write_raw(*hive, path, name, v),
@@ -202,7 +202,7 @@ pub fn restore_item(it: &Item) -> Result<(), String> {
         }
         Item::Hibernate { was_enabled } => {
             if !sys::is_admin() {
-                return Err("droits administrateur requis".into());
+                return Err(crate::i18n::tr("droits administrateur requis", "administrator rights required").into());
             }
             let arg = if *was_enabled { "on" } else { "off" };
             let (ok, out) = sys::run(&sys::system32("powercfg.exe"), &["/hibernate", arg]);

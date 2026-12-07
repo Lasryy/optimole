@@ -6,7 +6,7 @@
 //! désactiver l'indexation, désactiver Windows Defender, vider Prefetch,
 //! réinitialiser Winsock, modifier le fichier d'échange, « nettoyeurs de registre ».
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trc, trcf};
 use console::style;
 
 use crate::backup::{self, Hive, Item, Store};
@@ -375,6 +375,16 @@ pub fn is_applied(t: &Tweak) -> Option<bool> {
 
 // ───────────────────────── Application ─────────────────────────
 
+/// GUID du mode d'alimentation actif.
+pub fn active_scheme_guid() -> Option<String> {
+    active_scheme().map(|(g, _)| g)
+}
+
+/// GUID du mode « Performances élevées » (créé si Windows le masque).
+pub fn high_perf_scheme() -> Result<String, String> {
+    ensure_high_perf_scheme()
+}
+
 fn ensure_high_perf_scheme() -> Result<String, String> {
     let pc = sys::system32("powercfg.exe");
     let (_, list) = sys::run(&pc, &["/list"]);
@@ -416,9 +426,9 @@ pub fn describe_changes(t: &Tweak) -> Vec<String> {
                         )
                         .trim_end_matches('\0')
                         .to_string(),
-                        _ => "(binaire)".into(),
+                        _ => trc("(binaire)", "(binary)").into(),
                     })
-                    .unwrap_or_else(|| "(absent)".into());
+                    .unwrap_or_else(|| trc("(absent)", "(missing)").into());
                 let new = match s.val {
                     Val::Dword(v) => v.to_string(),
                     Val::Sz(v) => v.to_string(),
@@ -426,7 +436,7 @@ pub fn describe_changes(t: &Tweak) -> Vec<String> {
                 format!("{}\\{} › {} : {} → {}", s.hive.label(), s.path, s.name, cur, new)
             })
             .collect(),
-        Action::PowerHigh => vec!["powercfg /setactive <Performances élevées>".into()],
+        Action::PowerHigh => vec![trc("powercfg /setactive <Performances élevées>", "powercfg /setactive <High performance>").into()],
         Action::HibernateOff => vec!["powercfg /hibernate off".into()],
     }
 }
@@ -511,11 +521,11 @@ pub enum Profile {
 
 pub fn choose_profile() -> Option<Profile> {
     let items = [
-        "Recommandé — réglages sûrs pour tous les PC",
-        "Gaming     — recommandé + réglages pour les jeux (FPS, latence, ping)",
-        "Personnalisé — choisir chaque réglage",
+        trc("Recommandé — réglages sûrs pour tous les PC", "Recommended — safe settings for any PC"),
+        trc("Gaming     — recommandé + réglages pour les jeux (FPS, latence, ping)", "Gaming      — recommended + game settings (FPS, latency, ping)"),
+        trc("Personnalisé — choisir chaque réglage", "Custom      — pick each setting"),
     ];
-    match ui::select("Quel profil d'optimisation ?", &items, 0)? {
+    match ui::select(trc("Quel profil d'optimisation ?", "Which tuning profile?"), &items, 0)? {
         0 => Some(Profile::Recommended),
         1 => Some(Profile::Gaming),
         _ => Some(Profile::Custom),
@@ -530,7 +540,7 @@ pub struct OptimizeReport {
 
 pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
     let mut rep = OptimizeReport { applied: 0, needs_reboot: false, needs_logoff: false };
-    ui::header("Optimisation de Windows");
+    ui::header(trc("Optimisation de Windows", "Tuning Windows"));
     if !sys::is_admin() {
         ui::require_admin_note();
     }
@@ -545,13 +555,13 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
     };
 
     let tweaks = catalog();
-    let sp = ui::spinner("Lecture de la configuration actuelle…");
+    let sp = ui::spinner(trc("Lecture de la configuration actuelle…", "Reading the current configuration…"));
     let states: Vec<Option<bool>> = tweaks.iter().map(is_applied).collect();
     sp.finish_and_clear();
 
     let already: Vec<&Tweak> = tweaks.iter().zip(&states).filter(|(_, s)| **s == Some(true)).map(|(t, _)| t).collect();
     if !already.is_empty() {
-        ui::sub("Déjà optimisé");
+        ui::sub(trc("Déjà optimisé", "Already tuned"));
         for t in &already {
             ui::ok(t.name);
         }
@@ -568,9 +578,9 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
         .collect();
 
     if candidates.is_empty() {
-        ui::ok("Tous les réglages disponibles sont déjà appliqués.");
+        ui::ok(trc("Tous les réglages disponibles sont déjà appliqués.", "Every available setting is already applied."));
         if !admin_skipped.is_empty() {
-            ui::info(&format!("{} réglages supplémentaires sont disponibles en mode administrateur.", admin_skipped.len()));
+            ui::info(&trcf("{0} réglages supplémentaires sont disponibles en mode administrateur.", "{0} more settings are available in administrator mode.", &[&admin_skipped.len()]));
         }
         return rep;
     }
@@ -587,13 +597,13 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
             s.push_str(" [admin]");
         }
         match t.after {
-            After::Reboot => s.push_str(" [redémarrage]"),
-            After::Logoff => s.push_str(" [reconnexion]"),
+            After::Reboot => s.push_str(trc(" [redémarrage]", " [restart]")),
+            After::Logoff => s.push_str(trc(" [reconnexion]", " [sign out]")),
             After::Now => {}
         }
         s
     };
-    ui::sub("Réglages disponibles");
+    ui::sub(trc("Réglages disponibles", "Available settings"));
     for &i in &candidates {
         let t = &tweaks[i];
         println!("  {} {}{}", style("•").cyan(), style(t.name).bold(), style(tags(t)).dim());
@@ -612,21 +622,21 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
     let chosen: Vec<usize> = if opts.yes {
         candidates.iter().zip(&defaults).filter(|(_, d)| **d).map(|(i, _)| *i).collect()
     } else {
-        match ui::multi_select("Réglages à appliquer", &items, &defaults) {
+        match ui::multi_select(trc("Réglages à appliquer", "Settings to apply"), &items, &defaults) {
             Some(sel) => sel.into_iter().map(|k| candidates[k]).collect(),
             None => {
-                ui::info("Optimisation annulée.");
+                ui::info(trc("Optimisation annulée.", "Tuning cancelled."));
                 return rep;
             }
         }
     };
     if chosen.is_empty() {
-        ui::info("Aucun réglage sélectionné.");
+        ui::info(trc("Aucun réglage sélectionné.", "No setting selected."));
         return rep;
     }
 
     if opts.dry_run {
-        ui::sub("Aperçu (rien n'est modifié)");
+        ui::sub(trc("Aperçu (rien n'est modifié)", "Preview (nothing is changed)"));
         for &i in &chosen {
             ui::dry(tweaks[i].name);
             for c in describe_changes(&tweaks[i]) {
@@ -636,7 +646,7 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
         return rep;
     }
 
-    if sys::is_admin() && ui::confirm("Créer d'abord un point de restauration système ? (recommandé)", true, opts.yes) {
+    if sys::is_admin() && ui::confirm(trc("Créer d'abord un point de restauration système ? (recommandé)", "Create a system restore point first? (recommended)"), true, opts.yes) {
         maintenance::create_restore_point();
     }
 
@@ -651,22 +661,27 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
                 rep.needs_reboot |= t.after == After::Reboot;
                 rep.needs_logoff |= t.after == After::Logoff;
             }
-            Err(e) => ui::warn(&format!("{} — ignoré : {e}", t.name)),
+            Err(e) => ui::warn(&trcf("{0} — ignoré : {1}", "{0} — skipped: {1}", &[&t.name, &e])),
         }
     }
     println!();
     if rep.applied > 0 {
-        ui::ok(&format!("{} optimisation(s) appliquée(s). Tout est annulable via « Annuler des optimisations ».", rep.applied));
+        ui::ok(&trcf(
+            "{0} optimisation(s) appliquée(s). Tout est annulable via « Annuler des optimisations ».",
+            "{0} setting(s) applied. Everything can be undone from “Undo settings”.",
+            &[&rep.applied],
+        ));
         if rep.needs_reboot {
-            ui::warn("Redémarrez le PC pour que tous les réglages prennent effet.");
+            ui::warn(trc("Redémarrez le PC pour que tous les réglages prennent effet.", "Restart the PC for every setting to take effect."));
         } else if rep.needs_logoff {
-            ui::warn("Déconnectez-vous / reconnectez-vous pour que tous les réglages prennent effet.");
+            ui::warn(trc("Déconnectez-vous / reconnectez-vous pour que tous les réglages prennent effet.", "Sign out and back in for every setting to take effect."));
         }
     }
     if !admin_skipped.is_empty() {
-        ui::info(&format!(
-            "{} réglage(s) supplémentaire(s) disponible(s) en mode administrateur.",
-            admin_skipped.len()
+        ui::info(&trcf(
+            "{0} réglage(s) supplémentaire(s) disponible(s) en mode administrateur.",
+            "{0} more setting(s) available in administrator mode.",
+            &[&admin_skipped.len()],
         ));
     }
     rep
@@ -675,10 +690,13 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
 // ───────────────────────── Restauration ─────────────────────────
 
 pub fn restore(opts: &Opts) {
-    ui::header("Annuler des optimisations");
+    ui::header(trc("Annuler des optimisations", "Undo settings"));
     let mut store = Store::load();
     if store.entries.is_empty() {
-        ui::ok("Aucune optimisation à annuler : Windows est dans son état d'origine (pour OptiMole).");
+        ui::ok(trc(
+            "Aucune optimisation à annuler : Windows est dans son état d'origine (pour OptiMole).",
+            "Nothing to undo: Windows is in its original state (as far as OptiMole is concerned).",
+        ));
         return;
     }
     let ids: Vec<String> = store.entries.keys().cloned().collect();
@@ -686,14 +704,14 @@ pub fn restore(opts: &Opts) {
         .iter()
         .map(|id| {
             let e = &store.entries[id];
-            format!("{}  {}", e.name, style(format!("(appliqué le {})", e.applied_at)).dim())
+            format!("{}  {}", e.name, style(trcf("(appliqué le {0})", "(applied {0})", &[&e.applied_at])).dim())
         })
         .collect();
     let defaults = vec![true; ids.len()];
     let chosen = if opts.yes {
         (0..ids.len()).collect()
     } else {
-        match ui::multi_select("Que voulez-vous remettre comme avant ?", &items, &defaults) {
+        match ui::multi_select(trc("Que voulez-vous remettre comme avant ?", "What do you want to put back?"), &items, &defaults) {
             Some(s) => s,
             None => return,
         }
@@ -703,7 +721,7 @@ pub fn restore(opts: &Opts) {
     }
     if opts.dry_run {
         for &k in &chosen {
-            ui::dry(&format!("Restaurer : {}", store.entries[&ids[k]].name));
+            ui::dry(&trcf("Restaurer : {0}", "Restore: {0}", &[&store.entries[&ids[k]].name]));
         }
         return;
     }
@@ -713,22 +731,22 @@ pub fn restore(opts: &Opts) {
         let entry = store.entries[id].clone();
         let errs = backup::restore_entry(&entry);
         if errs.is_empty() {
-            ui::ok(&format!("Restauré : {}", entry.name));
+            ui::ok(&trcf("Restauré : {0}", "Restored: {0}", &[&entry.name]));
             logx::log("RESTAURATION", &entry.name);
             store.entries.remove(id);
             reboot = true;
         } else {
-            ui::warn(&format!("{} — partiellement restauré :", entry.name));
+            ui::warn(&trcf("{0} — partiellement restauré :", "{0} — partly restored:", &[&entry.name]));
             for e in errs {
                 ui::dim(&e);
             }
         }
     }
     if let Err(e) = store.save() {
-        ui::err(&format!("Impossible d'enregistrer la sauvegarde : {e}"));
+        ui::err(&trcf("Impossible d'enregistrer la sauvegarde : {0}", "Could not save the backup: {0}", &[&e]));
     }
     if reboot {
-        ui::info("Un redémarrage garantit que tous les réglages d'origine sont repris.");
+        ui::info(trc("Un redémarrage garantit que tous les réglages d'origine sont repris.", "A restart makes sure every original setting is back."));
     }
 }
 

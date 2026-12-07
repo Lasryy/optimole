@@ -16,20 +16,20 @@ pub fn interactive() -> bool {
 
 pub fn banner() {
     let admin = if crate::sys::is_admin() {
-        style("administrateur").green().to_string()
+        style(crate::i18n::trc("administrateur", "administrator")).green().to_string()
     } else {
-        style("utilisateur (droits limités)").yellow().to_string()
+        style(crate::i18n::trc("utilisateur (droits limités)", "user (limited rights)")).yellow().to_string()
     };
     println!();
     println!("{}", style("  ╔══════════════════════════════════════════════╗").cyan());
     println!(
         "{}{}{}",
         style("  ║ ").cyan(),
-        style(format!("{:<45}", "OptiMole  ·  Nettoyage & Optimisation PC")).bold(),
+        style(format!("{:<45}", crate::i18n::trc("OptiMole  ·  Nettoyage & Optimisation PC", "OptiMole  ·  PC cleanup & tuning"))).bold(),
         style("║").cyan()
     );
     println!("{}", style("  ╚══════════════════════════════════════════════╝").cyan());
-    println!("   Mode : {admin}   ·   v{}", env!("CARGO_PKG_VERSION"));
+    println!("   {} {admin}   ·   v{}", crate::i18n::trc("Mode :", "Mode:"), env!("CARGO_PKG_VERSION"));
 }
 
 pub fn header(title: &str) {
@@ -62,7 +62,26 @@ pub fn dim(msg: &str) {
 }
 
 pub fn dry(msg: &str) {
-    println!("  {} {msg}", style("[aperçu]").magenta());
+    println!("  {} {msg}", style(crate::i18n::trc("[aperçu]", "[preview]")).magenta());
+}
+
+/// Entier avec séparateur de milliers selon la langue : 1 799 565 / 1,799,565 / 1.799.565.
+pub fn fmt_count(n: u64) -> String {
+    use crate::i18n::{current, Lang};
+    let sep = match current() {
+        Lang::En => ',',
+        Lang::Fr => ' ',
+        _ => '.',
+    };
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(sep);
+        }
+        out.push(c);
+    }
+    out
 }
 
 pub fn fmt_bytes(b: u64) -> String {
@@ -111,7 +130,7 @@ pub fn multi_select(prompt: &str, items: &[String], defaults: &[bool]) -> Option
     }
     println!(
         "  {}",
-        style("Espace = cocher/décocher · Entrée = valider · Échap = annuler").dim()
+        style(crate::i18n::trc("Espace = cocher/décocher · Entrée = valider · Échap = annuler", "Space = toggle · Enter = confirm · Esc = cancel")).dim()
     );
     MultiSelect::with_theme(&theme())
         .with_prompt(prompt)
@@ -141,7 +160,7 @@ pub fn pause() {
         return;
     }
     println!();
-    println!("  {}", style("Appuyez sur Entrée pour revenir au menu…").dim());
+    println!("  {}", style(crate::i18n::trc("Appuyez sur Entrée pour revenir au menu…", "Press Enter to go back to the menu…")).dim());
     let _ = Term::stdout().read_line();
 }
 
@@ -169,13 +188,28 @@ pub fn progress(len: u64, msg: &str) -> ProgressBar {
 }
 
 pub fn require_admin_note() {
-    warn("Certaines actions nécessitent les droits administrateur et seront ignorées.");
-    dim("Astuce : relancez OptiMole via le menu « Relancer en administrateur ».");
+    warn(crate::i18n::trc(
+        "Certaines actions nécessitent les droits administrateur et seront ignorées.",
+        "Some actions need administrator rights and will be skipped.",
+    ));
+    dim(crate::i18n::trc(
+        "Astuce : relancez OptiMole via le menu « Relancer en administrateur ».",
+        "Tip: restart OptiMole from the “Restart as administrator” menu entry.",
+    ));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn count_groups_thousands() {
+        let _g = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set_for_tests(crate::i18n::Lang::En);
+        assert_eq!(fmt_count(1799565), "1,799,565");
+        assert_eq!(fmt_count(999), "999");
+        assert_eq!(fmt_count(1000), "1,000");
+    }
     #[test]
     fn formats_bytes_in_french() {
         let _g = crate::i18n::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());

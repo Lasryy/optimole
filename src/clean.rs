@@ -9,7 +9,7 @@
 //!  - un fichier verrouillé (en cours d'utilisation) est simplement ignoré ;
 //!  - les dossiers ne sont supprimés que s'ils sont vides.
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trc, trcf};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -739,7 +739,7 @@ pub fn clean_items(set: &ScanSet, chosen: &[usize], progress: &mut dyn FnMut(u64
         let o = {
             let mut tick = |k: u64| {
                 n += k;
-                if n % 200 == 0 || k > 1 {
+                if n.is_multiple_of(200) || k > 1 {
                     progress(done + n, total, &t.name);
                 }
             };
@@ -751,6 +751,9 @@ pub fn clean_items(set: &ScanSet, chosen: &[usize], progress: &mut dyn FnMut(u64
         sum.deleted += o.deleted;
         sum.skipped += o.skipped;
     }
+    if sum.freed > 0 && !chosen.is_empty() {
+        crate::autocare::record(sum.freed, false);
+    }
     sum
 }
 
@@ -761,12 +764,12 @@ pub struct CleanReport {
 }
 
 pub fn run(opts: &Opts, include_all: bool) -> CleanReport {
-    ui::header("Nettoyage des fichiers inutiles");
+    ui::header(trc("Nettoyage des fichiers inutiles", "Cleaning junk files"));
     if !sys::is_admin() {
         ui::require_admin_note();
     }
 
-    let sp = ui::spinner("Analyse des caches et fichiers temporaires…");
+    let sp = ui::spinner(trc("Analyse des caches et fichiers temporaires…", "Scanning caches and temporary files…"));
     let set = scan_all();
     let (targets, scans) = (&set.targets, &set.scans);
     sp.finish_and_clear();
@@ -786,12 +789,12 @@ pub fn run(opts: &Opts, include_all: bool) -> CleanReport {
     }
 
     if selectable.is_empty() && blocked.is_empty() {
-        ui::ok("Rien à nettoyer : votre système est déjà propre.");
+        ui::ok(trc("Rien à nettoyer : votre système est déjà propre.", "Nothing to clean: your system is already tidy."));
         return CleanReport { freed: 0 };
     }
 
     if !blocked.is_empty() {
-        ui::sub("Ignorés pour votre sécurité");
+        ui::sub(trc("Ignorés pour votre sécurité", "Skipped for your safety"));
         for &i in &blocked {
             ui::warn(&format!(
                 "{} — {} ({})",
@@ -804,7 +807,7 @@ pub fn run(opts: &Opts, include_all: bool) -> CleanReport {
     }
 
     if selectable.is_empty() {
-        ui::info("Fermez les applications indiquées puis relancez le nettoyage.");
+        ui::info(trc("Fermez les applications indiquées puis relancez le nettoyage.", "Close the apps listed above, then run the cleanup again."));
         return CleanReport { freed: 0 };
     }
 
@@ -832,16 +835,16 @@ pub fn run(opts: &Opts, include_all: bool) -> CleanReport {
     let chosen: Vec<usize> = if opts.yes {
         selectable.iter().zip(&defaults).filter(|(_, d)| **d).map(|(i, _)| *i).collect()
     } else {
-        match ui::multi_select("Que voulez-vous nettoyer ?", &items, &defaults) {
+        match ui::multi_select(trc("Que voulez-vous nettoyer ?", "What do you want to clean?"), &items, &defaults) {
             Some(sel) => sel.into_iter().map(|k| selectable[k]).collect(),
             None => {
-                ui::info("Nettoyage annulé.");
+                ui::info(trc("Nettoyage annulé.", "Cleanup cancelled."));
                 return CleanReport { freed: 0 };
             }
         }
     };
     if chosen.is_empty() {
-        ui::info("Aucun élément sélectionné.");
+        ui::info(trc("Aucun élément sélectionné.", "Nothing selected."));
         return CleanReport { freed: 0 };
     }
 
@@ -849,7 +852,7 @@ pub fn run(opts: &Opts, include_all: bool) -> CleanReport {
     let nfiles: u64 = chosen.iter().map(|&i| scans[i].files.len() as u64).sum();
 
     if opts.dry_run {
-        ui::sub("Aperçu (aucun fichier supprimé)");
+        ui::sub(trc("Aperçu (aucun fichier supprimé)", "Preview (no file deleted)"));
         let list = logx::data_dir().join("apercu-nettoyage.txt");
         let mut txt = String::new();
         for &i in &chosen {
@@ -861,36 +864,37 @@ pub fn run(opts: &Opts, include_all: bool) -> CleanReport {
         }
         let _ = fs::write(&list, txt);
         println!();
-        ui::ok(&format!("Espace récupérable : {}", style(ui::fmt_bytes(total)).green().bold()));
-        ui::dim(&format!("Liste détaillée des fichiers : {}", list.display()));
+        ui::ok(&trcf("Espace récupérable : {0}", "Space you can get back: {0}", &[&style(ui::fmt_bytes(total)).green().bold()]));
+        ui::dim(&trcf("Liste détaillée des fichiers : {0}", "Detailed file list: {0}", &[&list.display()]));
         return CleanReport { freed: 0 };
     }
 
     if !ui::confirm(
-        &format!("Supprimer {} ({} fichiers) ?", ui::fmt_bytes(total), nfiles),
+        &trcf("Supprimer {0} ({1} fichiers) ?", "Delete {0} ({1} files)?", &[&ui::fmt_bytes(total), &ui::fmt_count(nfiles)]),
         true,
         opts.yes,
     ) {
-        ui::info("Nettoyage annulé.");
+        ui::info(trc("Nettoyage annulé.", "Cleanup cancelled."));
         return CleanReport { freed: 0 };
     }
 
-    let pb = ui::progress(nfiles.max(1), "Nettoyage");
+    let pb = ui::progress(nfiles.max(1), trc("Nettoyage", "Cleaning"));
     let sum = clean_items(&set, &chosen, &mut |done, total, _| {
         pb.set_length(total);
         pb.set_position(done);
     });
     pb.finish_and_clear();
 
-    ui::ok(&format!(
-        "{} libérés ({} fichiers supprimés)",
-        style(ui::fmt_bytes(sum.freed)).green().bold(),
-        sum.deleted
+    ui::ok(&trcf(
+        "{0} libérés ({1} fichiers supprimés)",
+        "{0} freed ({1} files deleted)",
+        &[&style(ui::fmt_bytes(sum.freed)).green().bold(), &ui::fmt_count(sum.deleted as u64)],
     ));
     if sum.skipped > 0 {
-        ui::dim(&format!(
-            "{} fichiers en cours d'utilisation ont été laissés en place (normal).",
-            sum.skipped
+        ui::dim(&trcf(
+            "{0} fichiers en cours d'utilisation ont été laissés en place (normal).",
+            "{0} files in use were left in place (normal).",
+            &[&sum.skipped],
         ));
     }
     CleanReport { freed: sum.freed }
