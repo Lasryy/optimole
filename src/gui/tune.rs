@@ -119,7 +119,7 @@ pub fn show_optimize(app: &mut App, ui: &mut egui::Ui, _now: f64) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         super::page_header(
             ui,
-            &format!("03 · {}", tr("Optimisation", "Tuning")),
+            &format!("04 · {}", tr("Optimisation", "Tuning")),
             tr("Régler Windows", "Tune Windows"),
             tr(
                 "Des réglages éprouvés, sauvegardés avant chaque modification et annulables à tout moment.",
@@ -369,7 +369,7 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         super::page_header(
             ui,
-            &format!("04 · {}", tr("Démarrage", "Startup")),
+            &format!("06 · {}", tr("Démarrage", "Startup")),
             tr("Alléger le démarrage", "Lighten startup"),
             tr(
                 "Chaque programme en moins, c'est un Windows qui démarre plus vite et plus de mémoire libre. Rien n'est désinstallé.",

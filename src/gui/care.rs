@@ -16,6 +16,8 @@ pub struct RepairPage {
     running: Option<(usize, Job<Result<String, String>>)>,
     results: HashMap<usize, Result<String, String>>,
     queue: Vec<usize>,
+    auto_on: Option<bool>,
+    note: Option<String>,
 }
 
 fn start(page: &mut RepairPage, ctx: &egui::Context, idx: usize) {
@@ -60,7 +62,7 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         super::page_header(
             ui,
-            &format!("05 · {}", tr("Réparation", "Repair")),
+            &format!("07 · {}", tr("Réparation", "Repair")),
             tr("Réparer et entretenir", "Repair and maintain"),
             tr(
                 "Les outils officiels de Windows, pour les lenteurs, les saccades et les fichiers système abîmés.",
@@ -92,9 +94,63 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
                 });
             });
         });
+        ui.add_space(14.0);
+
+        // ── Entretien automatique hebdomadaire
+        stagger(ui, since, 1, |ui| {
+            panel(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.add_space(2.0);
+                        let mut on = app.repair.auto_on.unwrap_or_else(optimole::autocare::installed);
+                        if toggle(ui, &mut on, true).changed() {
+                            let r = if on {
+                                std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| optimole::autocare::install(&exe))
+                            } else {
+                                optimole::autocare::remove()
+                            };
+                            match r {
+                                Ok(()) => {
+                                    app.repair.auto_on = Some(on);
+                                    app.repair.note = Some(if on {
+                                        tr("Entretien automatique activé : chaque dimanche à 13 h.", "Automatic care on: every Sunday at 1 pm.").to_string()
+                                    } else {
+                                        tr("Entretien automatique désactivé.", "Automatic care off.").to_string()
+                                    });
+                                }
+                                Err(e) => app.repair.note = Some(e),
+                            }
+                        }
+                    });
+                    ui.add_space(10.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(tr("Entretien automatique", "Automatic care")).font(FontId::new(17.0, display())).color(pal.text));
+                        ui.add(egui::Label::new(muted(tr(
+                            "Chaque dimanche à 13 h (ou dès que le PC est allumé et branché) : nettoyage sûr par défaut et cache DNS, sans fenêtre ni droits admin.",
+                            "Every Sunday at 1 pm (or as soon as the PC is on and plugged in): the default safe cleanup and DNS cache, with no window and no admin rights.",
+                        )))
+                        .wrap());
+                        let st = optimole::autocare::stats();
+                        if let Some((date, freed)) = &st.last_auto {
+                            ui.label(RichText::new(trf("Dernier passage : {0} · {1} libérés", "Last run: {0} · {1} freed", &[date, &optimole::ui::fmt_bytes(*freed)])).size(12.5).color(pal.muted));
+                        }
+                        ui.add(egui::Label::new(RichText::new(tr(
+                            "Utilise OptiMole.exe à son emplacement actuel : si vous le déplacez, réactivez l'option.",
+                            "Uses OptiMole.exe where it is now: if you move it, turn this on again.",
+                        ))
+                        .size(12.0)
+                        .color(pal.muted))
+                        .wrap());
+                        if let Some(n) = &app.repair.note {
+                            ui.label(RichText::new(n).size(12.5).color(pal.accent));
+                        }
+                    });
+                });
+            });
+        });
         ui.add_space(30.0);
 
-        stagger(ui, since, 1, |ui| {
+        stagger(ui, since, 2, |ui| {
             overline(ui, tr("Outils", "Tools"));
             ui.add_space(6.0);
             rule(ui);
@@ -181,7 +237,7 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         super::page_header(
             ui,
-            &format!("06 · {}", tr("Restauration", "Restore")),
+            &format!("08 · {}", tr("Restauration", "Restore")),
             tr("Revenir en arrière", "Go back"),
             tr(
                 "Chaque réglage modifié par OptiMole a été sauvegardé. Remettez-le comme avant en un clic.",
@@ -233,10 +289,44 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
             });
             ui.add_space(26.0);
             stagger(ui, since, 1, |ui| {
-                overline(ui, tr("Modifications", "Changes"));
+                // Regroupement par session : même minute d'application.
+                let mut sessions: Vec<(String, Vec<String>)> = Vec::new();
+                let mut sorted: Vec<(String, String)> = ids.iter().filter_map(|id| store.entries.get(id).map(|e| (e.applied_at.clone(), id.clone()))).collect();
+                sorted.sort_by(|a, b| b.0.cmp(&a.0));
+                for (date, id) in sorted {
+                    match sessions.last_mut() {
+                        Some((d, v)) if *d == date => v.push(id),
+                        _ => sessions.push((date, vec![id])),
+                    }
+                }
+                for (date, group) in &sessions {
+                ui.horizontal(|ui| {
+                    overline(ui, &trf("Session du {0}", "Session of {0}", &[date]));
+                    ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                        if group.len() > 1 && link(ui, tr("Annuler cette session", "Undo this session")).clicked() {
+                            let mut errs = 0;
+                            for id in group {
+                                if let Some(e) = store.entries.get(id).cloned() {
+                                    if backup::restore_entry(&e).is_empty() {
+                                        logx::log("RESTAURATION", &e.name);
+                                        store.entries.remove(id);
+                                    } else {
+                                        errs += 1;
+                                    }
+                                }
+                            }
+                            let _ = store.save();
+                            toast = Some(if errs == 0 {
+                                (trf("Session du {0} annulée", "Session of {0} undone", &[date]), pal.good)
+                            } else {
+                                (trf("{0} élément(s) demandent le mode administrateur", "{0} item(s) need administrator mode", &[&errs]), pal.warn)
+                            });
+                        }
+                    });
+                });
                 ui.add_space(6.0);
                 rule(ui);
-                for id in &ids {
+                for id in group {
                     let Some(e) = store.entries.get(id).cloned() else { continue };
                     ui.add_space(12.0);
                     hover_row(ui, |ui| ui.horizontal(|ui| {
@@ -261,6 +351,8 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
                     }));
                     ui.add_space(12.0);
                     rule(ui);
+                }
+                ui.add_space(24.0);
                 }
             });
         }
