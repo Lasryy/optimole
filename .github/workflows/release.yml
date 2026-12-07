@@ -1,20 +1,16 @@
 name: Release
 
-# Pousser un tag « v1.2.0 » compile, signe (si configuré) et publie la release avec les exe.
+# Pousser un tag « v1.2.0 » compile, teste et publie la release avec les exe (gratuit sur un dépôt public).
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
-  id-token: write # connexion à Azure sans secret longue durée (signature)
 
 jobs:
   release:
     runs-on: windows-latest
-    env:
-      # La signature ne s'exécute que si le compte Azure Trusted Signing est configuré (voir docs/SIGNING.md).
-      HAS_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,27 +33,6 @@ jobs:
         run: |
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/OptiMole.exe, target/release/optimole-cli.exe dist/
-
-      - name: Azure login (signing)
-        if: env.HAS_SIGNING == 'true'
-        uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Sign executables
-        if: env.HAS_SIGNING == 'true'
-        uses: azure/trusted-signing-action@v0
-        with:
-          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-          trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
-          files-folder: dist
-          files-folder-filter: exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
 
       - name: Checksums
         shell: pwsh
