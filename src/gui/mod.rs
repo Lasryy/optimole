@@ -2,6 +2,8 @@
 
 mod care;
 mod clean;
+mod disk;
+mod game;
 mod home;
 mod oneclick;
 mod shots;
@@ -15,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use optimole::diagnose::{self, Goto, Report};
-use optimole::i18n::{self, tr, Lang};
+use optimole::i18n::{self, tr, trf, Lang};
 use optimole::sys;
 use w::*;
 
@@ -91,7 +93,9 @@ pub enum Page {
     Home,
     OneClick,
     Clean,
+    Disk,
     Optimize,
+    Game,
     Startup,
     Repair,
     Restore,
@@ -125,6 +129,14 @@ pub struct App {
     pub repair: care::RepairPage,
     pub restore: care::RestorePage,
     pub oneclick: oneclick::OneClick,
+    pub disk: disk::DiskPage,
+    pub game: game::GamePage,
+    pub monitor: home::Monitor,
+    /// Vérification des mises à jour : tâche puis résultat (tag, adresse).
+    update_job: Option<Job<Option<(String, String)>>>,
+    update: Option<(String, String)>,
+    /// Thème appliqué à la barre de titre de Windows (None = pas encore).
+    titlebar_dark: Option<bool>,
     /// Étape de la visite guidée en cours (None = masquée).
     pub tour: Option<usize>,
     /// Instant du dernier changement de langue (fondu de l'interface) ; < 0 = à dater.
@@ -155,11 +167,24 @@ impl App {
             repair: Default::default(),
             restore: Default::default(),
             oneclick: Default::default(),
+            disk: Default::default(),
+            game: Default::default(),
+            monitor: Default::default(),
+            update_job: None,
+            update: None,
+            titlebar_dark: None,
             tour: if tour::should_show() && shots.is_none() { Some(0) } else { None },
             lang_since: -10.0,
             toast: None,
             shots,
         };
+        // Une session de jeu restée ouverte (plantage, coupure) est terminée : les applis reprennent.
+        if optimole::gamesession::recover() {
+            app.toast(tr("Session de jeu précédente terminée : vos applis ont repris.", "Previous game session ended: your apps have resumed."), p().good, 0.0);
+        }
+        if optimole::update::enabled() && app.shots.is_none() {
+            app.update_job = Some(Job::spawn(&cc.egui_ctx, |_| optimole::update::check()));
+        }
         app.start_diag(&cc.egui_ctx);
         app
     }
@@ -197,6 +222,12 @@ impl App {
     }
 
     fn poll_jobs(&mut self, ctx: &egui::Context) {
+        if let Some(j) = &mut self.update_job {
+            if let Some(r) = j.poll() {
+                self.update = r;
+                self.update_job = None;
+            }
+        }
         if let Some(j) = &mut self.diag_job {
             if let Some(r) = j.poll() {
                 self.diag = Some(r);
@@ -222,7 +253,9 @@ impl App {
         let items = [
             (Page::Home, tr("Vue d'ensemble", "Overview")),
             (Page::Clean, tr("Nettoyage", "Cleaning")),
+            (Page::Disk, tr("Espace disque", "Disk space")),
             (Page::Optimize, tr("Optimisation", "Tuning")),
+            (Page::Game, tr("Session de jeu", "Game session")),
             (Page::Startup, tr("Démarrage", "Startup")),
             (Page::Repair, tr("Réparation", "Repair")),
             (Page::Restore, tr("Restauration", "Restore")),
@@ -247,7 +280,29 @@ impl App {
         }
 
         let h = ui.available_height();
-        ui.add_space((h - 210.0).max(10.0));
+        let extra = if self.update.is_some() { 74.0 } else { 0.0 };
+        ui.add_space((h - 210.0 - extra).max(10.0));
+        if let Some((tag, url)) = self.update.clone() {
+            ui.horizontal(|ui| {
+                ui.add_space(4.0);
+                mark(ui, pal.accent);
+                ui.label(RichText::new(trf("Version {0} disponible", "Version {0} available", &[&tag])).size(13.0).color(pal.text));
+            });
+            ui.horizontal(|ui| {
+                ui.add_space(22.0);
+                if link(ui, tr("Télécharger", "Download")).clicked() {
+                    sys::open_url(&url);
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add_space(22.0);
+                if ui.add(egui::Label::new(RichText::new(tr("Ne plus vérifier", "Stop checking")).size(12.0).color(pal.muted)).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    optimole::update::set_enabled(false);
+                    self.update = None;
+                }
+            });
+            ui.add_space(10.0);
+        }
         rule(ui);
         ui.add_space(12.0);
         ui.horizontal(|ui| {
@@ -309,6 +364,18 @@ impl App {
         });
     }
 
+    /// Barre de titre de Windows assortie au thème (Windows 11 ; ignoré ailleurs).
+    fn apply_titlebar(&mut self, ctx: &egui::Context) {
+        let dark = ctx.theme() == egui::Theme::Dark;
+        if self.titlebar_dark == Some(dark) {
+            return;
+        }
+        let pal = p();
+        if sys::style_titlebar("OptiMole", dark, [pal.sidebar.r(), pal.sidebar.g(), pal.sidebar.b()], [pal.text.r(), pal.text.g(), pal.text.b()]) {
+            self.titlebar_dark = Some(dark);
+        }
+    }
+
     fn draw_toast(&mut self, ctx: &egui::Context, now: f64) {
         let Some(t) = &self.toast else { return };
         if now > t.until {
@@ -347,7 +414,7 @@ impl App {
 /// Entrée de navigation : numéro discret + libellé ; la sélection est un trait argile.
 fn nav_item(ui: &mut egui::Ui, n: usize, label: &str, selected: bool) -> egui::Response {
     let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 38.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 35.0), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
     let sel = ease_out(ui.ctx().animate_bool_with_time(resp.id.with("s"), selected, 0.2));
     let pal = p();
@@ -370,7 +437,25 @@ impl eframe::App for App {
         tune::poll(self, &ctx, now);
         care::poll(self, &ctx, now);
         oneclick::poll(self, &ctx, now);
+        disk::poll(self, &ctx, now);
+        game::poll(self, &ctx, now);
         shots::step(self, &ctx, now);
+        self.apply_titlebar(&ctx);
+
+        // Raccourcis : Ctrl+1 à Ctrl+8 pour les rubriques.
+        let keys = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8];
+        let pages = [Page::Home, Page::Clean, Page::Disk, Page::Optimize, Page::Game, Page::Startup, Page::Repair, Page::Restore];
+        if self.tour.is_none() {
+            for (k, pg) in keys.iter().zip(pages) {
+                if ui.input(|i| i.modifiers.command && i.key_pressed(*k)) {
+                    self.go(pg, now);
+                }
+            }
+        }
+        // Fermer la fenêtre termine une session de jeu en cours.
+        if ui.input(|i| i.viewport().close_requested()) && self.game.session.is_some() {
+            game::end(self, now);
+        }
 
         // Changement de langue : l'interface s'estompe et revient (350 ms), les sections remontent en cascade.
         if self.lang_since == -1.0 {
@@ -414,6 +499,8 @@ impl eframe::App for App {
                     Page::Home => home::show(self, ui, now),
                     Page::OneClick => oneclick::show(self, ui, now),
                     Page::Clean => clean::show(self, ui, now),
+                    Page::Disk => disk::show(self, ui, now),
+                    Page::Game => game::show(self, ui, now),
                     Page::Optimize => tune::show_optimize(self, ui, now),
                     Page::Startup => tune::show_startup(self, ui, now),
                     Page::Repair => care::show_repair(self, ui, now),
@@ -422,6 +509,13 @@ impl eframe::App for App {
             });
 
         self.draw_toast(&ctx, now);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // filet de sécurité : jamais d'appli laissée en pause
+        if self.game.session.is_some() || optimole::gamesession::active().is_some() {
+            optimole::gamesession::end();
+        }
     }
 }
 

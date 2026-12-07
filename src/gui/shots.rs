@@ -21,7 +21,8 @@ impl Shots {
     pub fn from_env() -> Option<Self> {
         let dir = PathBuf::from(std::env::var_os("OPTIMOLE_SHOTS")?);
         let _ = std::fs::create_dir_all(&dir);
-        Some(Shots {
+        let only = std::env::var("OPTIMOLE_SHOTS_ONLY").ok();
+        let mut s = Shots {
             dir,
             plan: vec![
                 (Page::Clean, false, "00-loading", Lang::En, None),
@@ -34,13 +35,20 @@ impl Shots {
                 (Page::Optimize, true, "07-tuning-dark", Lang::En, None),
                 (Page::Startup, false, "08-startup", Lang::En, None),
                 (Page::Repair, true, "09-repair-dark", Lang::En, None),
+                (Page::Disk, false, "12-disk-space", Lang::En, None),
+                (Page::Game, true, "13-game-session", Lang::En, None),
                 (Page::Home, false, "10-vue-ensemble-fr", Lang::Fr, None),
                 (Page::Clean, true, "11-limpieza-es", Lang::Es, None),
             ],
             idx: 0,
             since: -1.0,
             requested: false,
-        })
+        };
+        // OPTIMOLE_SHOTS_ONLY=12 : ne refaire que les captures dont le nom contient ce texte
+        if let Some(f) = only {
+            s.plan.retain(|p| p.2.contains(f.as_str()));
+        }
+        Some(s)
     }
 }
 
@@ -50,6 +58,7 @@ fn busy(app: &App) -> bool {
             && app.page == Page::Clean
         || (app.page == Page::OneClick && app.oneclick.preparing())
         || (app.page == Page::Optimize && app.tune.is_loading())
+        || (app.page == Page::Disk && app.disk.busy())
 }
 
 pub fn step(app: &mut App, ctx: &egui::Context, now: f64) {
@@ -95,7 +104,12 @@ pub fn step(app: &mut App, ctx: &egui::Context, now: f64) {
     if loading_shot && s.since == now {
         app.clean = Default::default();
     }
-    let ready = if loading_shot { waited > 0.8 } else { waited > 3.0 && (!busy(app) || waited > 45.0) };
+    if app.page == Page::Disk && s.since == now {
+        super::disk::start_scan(app, ctx);
+    }
+    let limit = if app.page == Page::Disk { 200.0 } else { 45.0 };
+    let settled = now - app.page_since > 1.2; // la cascade d'apparition est terminée
+    let ready = if loading_shot { waited > 0.8 } else { waited > 3.0 && settled && (!busy(app) || waited > limit) };
     if !s.requested && ready {
         ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
         s.requested = true;
