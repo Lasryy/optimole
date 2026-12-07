@@ -1,0 +1,272 @@
+//! Analyseur d'espace disque (lecture seule) : taille de chaque dossier, plus gros fichiers,
+//! et explications pour les gros éléments connus. Ne supprime jamais rien.
+
+use std::fs;
+use std::os::windows::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+
+use crate::i18n::tr;
+use crate::safety::FILE_ATTRIBUTE_REPARSE_POINT;
+
+/// Un dossier de l'arbre.
+pub struct Node {
+    pub name: String,
+    pub size: u64,
+    pub files: u64,
+    /// Taille des fichiers posés directement dans ce dossier.
+    pub own: u64,
+    pub children: Vec<usize>,
+    pub parent: Option<usize>,
+}
+
+pub struct Map {
+    pub root: PathBuf,
+    pub nodes: Vec<Node>,
+    /// Plus gros fichiers (chemin, taille), du plus gros au plus petit.
+    pub big_files: Vec<(PathBuf, u64)>,
+    pub files: u64,
+    pub unreadable: u64,
+    pub cancelled: bool,
+}
+
+impl Map {
+    /// Chemin complet d'un nœud.
+    pub fn path_of(&self, mut i: usize) -> PathBuf {
+        let mut parts = Vec::new();
+        while let Some(p) = self.nodes[i].parent {
+            parts.push(self.nodes[i].name.clone());
+            i = p;
+        }
+        let mut path = self.root.clone();
+        for part in parts.iter().rev() {
+            path.push(part);
+        }
+        path
+    }
+}
+
+const BIG_FILE: u64 = 100 * 1024 * 1024;
+const BIG_KEEP: usize = 40;
+
+struct Ctx<'a> {
+    cancel: &'a AtomicBool,
+    files: AtomicU64,
+    bytes: AtomicU64,
+    unreadable: AtomicU64,
+    big: Mutex<Vec<(PathBuf, u64)>>,
+    progress: &'a (dyn Fn(u64, u64) + Sync),
+}
+
+impl Ctx<'_> {
+    fn add_big(&self, p: PathBuf, size: u64) {
+        if let Ok(mut b) = self.big.lock() {
+            b.push((p, size));
+            if b.len() > BIG_KEEP * 4 {
+                b.sort_by(|a, c| c.1.cmp(&a.1));
+                b.truncate(BIG_KEEP);
+            }
+        }
+    }
+}
+
+fn walk(path: &Path, name: String, nodes: &mut Vec<Node>, parent: Option<usize>, ctx: &Ctx) -> usize {
+    let idx = nodes.len();
+    nodes.push(Node { name, size: 0, files: 0, own: 0, children: Vec::new(), parent });
+    let Ok(rd) = fs::read_dir(path) else {
+        ctx.unreadable.fetch_add(1, Ordering::Relaxed);
+        return idx;
+    };
+    let (mut size, mut files, mut own) = (0u64, 0u64, 0u64);
+    for e in rd.flatten() {
+        if ctx.cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        // Les métadonnées viennent de l'énumération elle-même (pas d'appel supplémentaire).
+        let Ok(md) = e.metadata() else { continue };
+        if md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            continue; // jonctions, liens, fichiers cloud : jamais suivis
+        }
+        if md.is_dir() {
+            let c = walk(&e.path(), e.file_name().to_string_lossy().to_string(), nodes, Some(idx), ctx);
+            nodes[idx].children.push(c);
+            size += nodes[c].size;
+            files += nodes[c].files;
+        } else {
+            let len = md.len();
+            size += len;
+            own += len;
+            files += 1;
+            if len >= BIG_FILE {
+                ctx.add_big(e.path(), len);
+            }
+            let n = ctx.files.fetch_add(1, Ordering::Relaxed) + 1;
+            let b = ctx.bytes.fetch_add(len, Ordering::Relaxed) + len;
+            if n.is_multiple_of(4096) {
+                (ctx.progress)(n, b);
+            }
+        }
+    }
+    let node = &mut nodes[idx];
+    node.size = size;
+    node.files = files;
+    node.own = own;
+    idx
+}
+
+/// Analyse `root` (un lecteur ou un dossier). `progress(fichiers, octets)` est appelé régulièrement.
+pub fn scan(root: &Path, progress: &(dyn Fn(u64, u64) + Sync), cancel: &AtomicBool) -> Map {
+    let ctx = Ctx {
+        cancel,
+        files: AtomicU64::new(0),
+        bytes: AtomicU64::new(0),
+        unreadable: AtomicU64::new(0),
+        big: Mutex::new(Vec::new()),
+        progress,
+    };
+    let mut nodes = vec![Node { name: root.display().to_string(), size: 0, files: 0, own: 0, children: Vec::new(), parent: None }];
+
+    // Premier niveau : les sous-dossiers sont analysés en parallèle.
+    let mut dirs = Vec::new();
+    if let Ok(rd) = fs::read_dir(root) {
+        for e in rd.flatten() {
+            let Ok(md) = e.metadata() else { continue };
+            if md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                continue;
+            }
+            if md.is_dir() {
+                dirs.push((e.path(), e.file_name().to_string_lossy().to_string()));
+            } else {
+                nodes[0].size += md.len();
+                nodes[0].own += md.len();
+                nodes[0].files += 1;
+                if md.len() >= BIG_FILE {
+                    ctx.add_big(e.path(), md.len());
+                }
+            }
+        }
+    }
+    let subtrees: Vec<Vec<Node>> = std::thread::scope(|s| {
+        let handles: Vec<_> = dirs
+            .iter()
+            .map(|(p, n)| {
+                let ctx = &ctx;
+                s.spawn(move || {
+                    let mut v = Vec::new();
+                    walk(p, n.clone(), &mut v, None, ctx);
+                    v
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+    });
+    for sub in subtrees {
+        if sub.is_empty() {
+            continue;
+        }
+        let off = nodes.len();
+        for (k, mut n) in sub.into_iter().enumerate() {
+            n.children.iter_mut().for_each(|c| *c += off);
+            n.parent = if k == 0 { Some(0) } else { n.parent.map(|p| p + off) };
+            nodes.push(n);
+        }
+        nodes[0].children.push(off);
+        nodes[0].size += nodes[off].size;
+        nodes[0].files += nodes[off].files;
+    }
+    // Enfants triés du plus gros au plus petit.
+    let sizes: Vec<u64> = nodes.iter().map(|n| n.size).collect();
+    for n in nodes.iter_mut() {
+        n.children.sort_by(|a, b| sizes[*b].cmp(&sizes[*a]));
+    }
+    let mut big = ctx.big.into_inner().unwrap_or_default();
+    big.sort_by(|a, b| b.1.cmp(&a.1));
+    big.truncate(BIG_KEEP);
+    Map {
+        root: root.to_path_buf(),
+        files: ctx.files.load(Ordering::Relaxed),
+        unreadable: ctx.unreadable.load(Ordering::Relaxed),
+        cancelled: cancel.load(Ordering::Relaxed),
+        nodes,
+        big_files: big,
+    }
+}
+
+/// Où agir dans l'app pour un élément connu.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Where {
+    Clean,
+    Optimize,
+    Repair,
+    Nowhere,
+}
+
+/// Explication pour un gros dossier ou fichier connu (nom ou chemin).
+pub fn hint(path: &Path) -> Option<(&'static str, Where)> {
+    let name = path.file_name()?.to_string_lossy().to_lowercase();
+    let full = path.to_string_lossy().to_lowercase();
+    let h = match name.as_str() {
+        "windows.old" => (tr("Ancienne installation de Windows : supprimable dans Paramètres › Stockage", "Previous Windows installation: removable in Settings › Storage"), Where::Nowhere),
+        "hiberfil.sys" => (tr("Fichier de mise en veille prolongée : désactivable dans Optimisation", "Hibernation file: can be turned off in Tuning"), Where::Optimize),
+        "pagefile.sys" | "swapfile.sys" => (tr("Mémoire virtuelle de Windows : à laisser", "Windows virtual memory: leave it"), Where::Nowhere),
+        "$recycle.bin" => (tr("Corbeille : à vider dans Nettoyage si besoin", "Recycle Bin: empty it in Cleaning if needed"), Where::Clean),
+        "winsxs" => (tr("Composants Windows : Réparation › Nettoyer les anciennes mises à jour", "Windows components: Repair › Clean up old updates"), Where::Repair),
+        "softwaredistribution" => (tr("Téléchargements de Windows Update, gérés par Windows", "Windows Update downloads, managed by Windows"), Where::Nowhere),
+        "node_modules" => (tr("Dépendances d'un projet de code : se réinstallent à la demande", "Code project dependencies: reinstalled on demand"), Where::Nowhere),
+        "steamapps" | "common" if full.contains("steam") => (tr("Jeux Steam : désinstallez depuis Steam ceux que vous n'utilisez plus", "Steam games: uninstall the ones you no longer play from Steam"), Where::Nowhere),
+        "temp" if full.contains("appdata") || full.ends_with("windows\\temp") => (tr("Fichiers temporaires : Nettoyage", "Temporary files: Cleaning"), Where::Clean),
+        ".ollama" | "models" if full.contains(".ollama") => (tr("Modèles d'IA Ollama : supprimez ceux que vous n'utilisez plus avec « ollama rm »", "Ollama AI models: remove unused ones with “ollama rm”"), Where::Nowhere),
+        "adobetemp" => (tr("Fichiers temporaires d'Adobe : supprimables quand aucune appli Adobe n'est ouverte", "Adobe temporary files: removable when no Adobe app is open"), Where::Nowhere),
+        "avd" if full.contains(".android") => (tr("Émulateurs Android : supprimables depuis Android Studio", "Android emulators: removable from Android Studio"), Where::Nowhere),
+        "downloads" | "téléchargements" => (tr("Téléchargements : faites le tri des anciens installeurs", "Downloads: sort out old installers"), Where::Nowhere),
+        _ => {
+            if name.ends_with(".vhdx") || name.ends_with(".vhd") {
+                (tr("Disque virtuel (WSL, Docker…) : à compacter depuis l'outil concerné", "Virtual disk (WSL, Docker…): compact it from that tool"), Where::Nowhere)
+            } else if name.ends_with(".iso") {
+                (tr("Image disque : souvent supprimable une fois installée", "Disk image: often removable once installed"), Where::Nowhere)
+            } else {
+                return None;
+            }
+        }
+    };
+    Some(h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_add_up_and_junctions_are_ignored() {
+        let root = std::env::temp_dir().join(format!("optimole-diskmap-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::create_dir_all(root.join("outside")).unwrap();
+        fs::write(root.join("top.bin"), vec![0u8; 10]).unwrap();
+        fs::write(root.join("a/one.bin"), vec![0u8; 100]).unwrap();
+        fs::write(root.join("a/b/two.bin"), vec![0u8; 1000]).unwrap();
+        fs::write(root.join("outside/big.bin"), vec![0u8; 5000]).unwrap();
+        std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(root.join("a/link")).arg(root.join("outside")).output().unwrap();
+
+        let cancel = AtomicBool::new(false);
+        let map = scan(&root.join("a"), &|_, _| {}, &cancel);
+        assert_eq!(map.nodes[0].size, 1100, "la jonction vers « outside » ne doit pas être comptée");
+        assert_eq!(map.nodes[0].files, 2);
+        let b = map.nodes[0].children[0];
+        assert_eq!(map.nodes[b].name, "b");
+        assert_eq!(map.path_of(b), root.join("a").join("b"));
+
+        let all = scan(&root, &|_, _| {}, &cancel);
+        assert_eq!(all.nodes[0].size, 10 + 1100 + 5000);
+        let _ = fs::remove_dir(root.join("a/link"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn known_items_have_hints() {
+        assert_eq!(hint(Path::new(r"C:\hiberfil.sys")).map(|h| h.1), Some(Where::Optimize));
+        assert_eq!(hint(Path::new(r"C:\Windows\WinSxS")).map(|h| h.1), Some(Where::Repair));
+        assert!(hint(Path::new(r"C:\Users\x\Documents")).is_none());
+    }
+}

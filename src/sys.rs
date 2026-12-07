@@ -76,6 +76,16 @@ extern "system" {
     fn SystemParametersInfoW(action: u32, param: u32, pv: *mut c_void, win_ini: u32) -> i32;
 }
 
+#[link(name = "dwmapi")]
+extern "system" {
+    fn DwmSetWindowAttribute(hwnd: isize, attr: u32, value: *const c_void, size: u32) -> i32;
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+}
+
 #[link(name = "advapi32")]
 extern "system" {
     fn OpenProcessToken(process: isize, access: u32, token: *mut isize) -> i32;
@@ -142,6 +152,36 @@ pub fn animations_enabled() -> bool {
     // SPI_GETCLIENTAREAANIMATION = 0x1042
     let ok = unsafe { SystemParametersInfoW(0x1042, 0, &mut on as *mut i32 as *mut c_void, 0) };
     ok == 0 || on != 0
+}
+
+/// Ouvre une adresse web dans le navigateur par défaut (https uniquement).
+pub fn open_url(url: &str) -> bool {
+    if !url.starts_with("https://") {
+        return false;
+    }
+    let op = wide(OsStr::new("open"));
+    let file = wide(OsStr::new(url));
+    let r = unsafe { ShellExecuteW(0, op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+    r > 32
+}
+
+/// Barre de titre assortie au thème de l'app (mode sombre + couleurs, Windows 11).
+/// Renvoie false si la fenêtre n'est pas encore trouvée.
+pub fn style_titlebar(title: &str, dark: bool, caption: [u8; 3], text: [u8; 3]) -> bool {
+    let t = wide(OsStr::new(title));
+    let hwnd = unsafe { FindWindowW(std::ptr::null(), t.as_ptr()) };
+    if hwnd == 0 {
+        return false;
+    }
+    let on: i32 = dark as i32;
+    let rgb = |c: [u8; 3]| c[0] as u32 | (c[1] as u32) << 8 | (c[2] as u32) << 16;
+    let (cap, txt) = (rgb(caption), rgb(text));
+    unsafe {
+        DwmSetWindowAttribute(hwnd, 20, &on as *const i32 as *const c_void, 4); // DWMWA_USE_IMMERSIVE_DARK_MODE
+        DwmSetWindowAttribute(hwnd, 35, &cap as *const u32 as *const c_void, 4); // DWMWA_CAPTION_COLOR
+        DwmSetWindowAttribute(hwnd, 36, &txt as *const u32 as *const c_void, 4); // DWMWA_TEXT_COLOR
+    }
+    true
 }
 
 pub fn uptime_secs() -> u64 {
