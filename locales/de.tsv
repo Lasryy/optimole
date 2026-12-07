@@ -375,3 +375,83 @@ Open the guide	Anleitung öffnen
 Laptop plugged in: great for gaming, but battery life drops once unplugged	Laptop am Netz: ideal zum Spielen, aber ohne Netzteil sinkt die Akkulaufzeit
 Managed by Process Lasso	Von Process Lasso verwaltet
 Process Lasso already picks the power plan; OptiMole leaves it alone to avoid a conflict.	Process Lasso wählt den Energiesparplan bereits; OptiMole lässt ihn unverändert, um Konflikte zu vermeiden.
+Previous Windows installation: removable in Settings › Storage	Vorherige Windows-Installation: in Einstellungen › Speicher entfernbar
+Hibernation file: can be turned off in Tuning	Ruhezustandsdatei: in Optimierung abschaltbar
+Windows virtual memory: leave it	Virtueller Arbeitsspeicher von Windows: nicht anfassen
+Recycle Bin: empty it in Cleaning if needed	Papierkorb: bei Bedarf unter Bereinigung leeren
+Windows components: Repair › Clean up old updates	Windows-Komponenten: Reparatur › Alte Updates bereinigen
+Windows Update downloads, managed by Windows	Windows-Update-Downloads, von Windows verwaltet
+Code project dependencies: reinstalled on demand	Abhängigkeiten eines Code-Projekts: werden bei Bedarf neu installiert
+Steam games: uninstall the ones you no longer play from Steam	Steam-Spiele: deinstalliere in Steam die, die du nicht mehr spielst
+Temporary files: Cleaning	Temporäre Dateien: Bereinigung
+Ollama AI models: remove unused ones with “ollama rm”	Ollama-KI-Modelle: ungenutzte mit „ollama rm“ entfernen
+Adobe temporary files: removable when no Adobe app is open	Temporäre Adobe-Dateien: löschbar, wenn keine Adobe-App geöffnet ist
+Android emulators: removable from Android Studio	Android-Emulatoren: in Android Studio entfernbar
+Downloads: sort out old installers	Downloads: alte Installationsdateien aussortieren
+Virtual disk (WSL, Docker…): compact it from that tool	Virtuelle Festplatte (WSL, Docker…): im jeweiligen Tool verkleinern
+Disk image: often removable once installed	Abbilddatei: nach der Installation oft löschbar
+Automatic care on: every Sunday at 1 pm.	Automatische Pflege an: jeden Sonntag um 13 Uhr.
+Automatic care off.	Automatische Pflege aus.
+Automatic care	Automatische Pflege
+Every Sunday at 1 pm (or as soon as the PC is on and plugged in): the default safe cleanup and DNS cache, with no window and no admin rights.	Jeden Sonntag um 13 Uhr (oder sobald der PC an und am Netz ist): die sichere Standardbereinigung und der DNS-Cache, ohne Fenster und ohne Adminrechte.
+Last run: {0} · {1} freed	Letzter Lauf: {0} · {1} freigegeben
+Uses OptiMole.exe where it is now: if you move it, turn this on again.	Nutzt OptiMole.exe am aktuellen Ort: Wenn du es verschiebst, schalte dies erneut ein.
+Session of {0}	Sitzung vom {0}
+Undo this session	Diese Sitzung rückgängig machen
+Session of {0} undone	Sitzung vom {0} rückgängig gemacht
+{0} scanned	{0} analysiert
+Disk space	Speicherplatz
+What's filling your drive	Was dein Laufwerk füllt
+Read-only: OptiMole deletes nothing here. Open a folder to decide for yourself.	Nur lesen: OptiMole löscht hier nichts. Öffne einen Ordner und entscheide selbst.
+{0} free of {1}	{0} frei von {1}
+No drive found.	Kein Laufwerk gefunden.
+Scanning {0}…	{0} wird analysiert…
+Reading the drive…	Laufwerk wird gelesen…
+Stop scanning	Analyse stoppen
+Scan {0}	{0} analysieren
+{0} files · {1}	{0} Dateien · {1}
+One to two minutes for a well-filled drive.	Ein bis zwei Minuten für ein gut gefülltes Laufwerk.
+Open in File Explorer	Im Explorer öffnen
+{0} · {1} files	{0} · {1} Dateien
+Go there	Dorthin
+Files directly in this folder	Dateien direkt in diesem Ordner
+Parent folder	Übergeordneter Ordner
+{0} files scanned · {1} protected folders skipped	{0} Dateien analysiert · {1} geschützte Ordner übersprungen
+Largest files	Größte Dateien
+No file over 100 MB.	Keine Datei über 100 MB.
+Click to show it in File Explorer.	Klicke, um sie im Explorer anzuzeigen.
+Game session started	Spielsitzung gestartet
+Game session	Spielsitzung
+The whole machine for your game	Der ganze Rechner für dein Spiel
+While you play, the apps you pick are paused and their memory freed. When you're done, everything resumes exactly where it was.	Während du spielst, werden die gewählten Apps pausiert und ihr Speicher freigegeben. Danach läuft alles genau dort weiter, wo es war.
+Session running	Sitzung läuft
+{0} of memory handed to the game	{0} Speicher für das Spiel frei
+performance mode on	Leistungsmodus aktiv
+End the session	Sitzung beenden
+Closing OptiMole also ends the session. After a crash, apps are resumed the next time OptiMole starts.	Das Schließen von OptiMole beendet auch die Sitzung. Nach einem Absturz laufen die Apps beim nächsten Start von OptiMole weiter.
+Preparing the session…	Sitzung wird vorbereitet…
+About {0} of memory to free for the game.	Etwa {0} Speicher werden für das Spiel frei.
+Performance mode during the session	Leistungsmodus während der Sitzung
+Start the session	Sitzung starten
+Open apps	Geöffnete Apps
+Refresh	Aktualisieren
+System, security, audio, drivers, anti-cheat, Discord and game launchers are never offered.	System, Sicherheit, Audio, Treiber, Anti-Cheat, Discord und Spiele-Launcher werden nie angeboten.
+No background app to pause.	Keine Hintergrund-App zum Pausieren.
+Not needed while gaming	Beim Spielen unnötig
+A paused app keeps everything (tabs, documents); it just stops responding until the session ends.	Eine pausierte App behält alles (Tabs, Dokumente); sie reagiert nur nicht, bis die Sitzung endet.
+app resumed	App fortgesetzt
+apps resumed	Apps fortgesetzt
+app paused	App pausiert
+apps paused	Apps pausiert
+app to pause	App zum Pausieren
+apps to pause	Apps zum Pausieren
+Live	Live
+Network	Netzwerk
+↓ download · ↑ {0}/s	↓ Download · ↑ {0}/s
+Checking	Prüfung läuft
+Since the first cleanup: {0} freed over {1} runs	Seit der ersten Bereinigung: {0} in {1} Durchläufen freigegeben
+Last automatic care: {0} ({1})	Letzte automatische Pflege: {0} ({1})
+Previous game session ended: your apps have resumed.	Vorherige Spielsitzung beendet: deine Apps laufen wieder.
+Version {0} available	Version {0} verfügbar
+Download	Herunterladen
+Stop checking	Nicht mehr prüfen

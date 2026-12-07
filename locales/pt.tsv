@@ -375,3 +375,83 @@ Open the guide	Abrir o guia
 Laptop plugged in: great for gaming, but battery life drops once unplugged	Notebook na tomada: ótimo para jogar, mas a autonomia cai quando desconectado
 Managed by Process Lasso	Gerenciado pelo Process Lasso
 Process Lasso already picks the power plan; OptiMole leaves it alone to avoid a conflict.	O Process Lasso já escolhe o plano de energia; o OptiMole não mexe nele para evitar conflito.
+Previous Windows installation: removable in Settings › Storage	Instalação anterior do Windows: removível em Configurações › Armazenamento
+Hibernation file: can be turned off in Tuning	Arquivo de hibernação: pode ser desativado em Otimização
+Windows virtual memory: leave it	Memória virtual do Windows: deixe como está
+Recycle Bin: empty it in Cleaning if needed	Lixeira: esvazie em Limpeza se precisar
+Windows components: Repair › Clean up old updates	Componentes do Windows: Reparo › Limpar atualizações antigas
+Windows Update downloads, managed by Windows	Downloads do Windows Update, gerenciados pelo Windows
+Code project dependencies: reinstalled on demand	Dependências de um projeto de código: reinstaladas quando necessário
+Steam games: uninstall the ones you no longer play from Steam	Jogos da Steam: desinstale pela Steam os que você não joga mais
+Temporary files: Cleaning	Arquivos temporários: Limpeza
+Ollama AI models: remove unused ones with “ollama rm”	Modelos de IA do Ollama: remova os que não usa com “ollama rm”
+Adobe temporary files: removable when no Adobe app is open	Arquivos temporários da Adobe: removíveis com nenhum app da Adobe aberto
+Android emulators: removable from Android Studio	Emuladores Android: removíveis pelo Android Studio
+Downloads: sort out old installers	Downloads: faça uma limpa nos instaladores antigos
+Virtual disk (WSL, Docker…): compact it from that tool	Disco virtual (WSL, Docker…): compacte pela própria ferramenta
+Disk image: often removable once installed	Imagem de disco: geralmente removível depois de instalada
+Automatic care on: every Sunday at 1 pm.	Manutenção automática ativada: todo domingo às 13 h.
+Automatic care off.	Manutenção automática desativada.
+Automatic care	Manutenção automática
+Every Sunday at 1 pm (or as soon as the PC is on and plugged in): the default safe cleanup and DNS cache, with no window and no admin rights.	Todo domingo às 13 h (ou assim que o PC estiver ligado e na tomada): a limpeza segura padrão e o cache DNS, sem janela e sem permissões de administrador.
+Last run: {0} · {1} freed	Última execução: {0} · {1} liberados
+Uses OptiMole.exe where it is now: if you move it, turn this on again.	Usa o OptiMole.exe no local atual: se movê-lo, ative de novo.
+Session of {0}	Sessão de {0}
+Undo this session	Desfazer esta sessão
+Session of {0} undone	Sessão de {0} desfeita
+{0} scanned	{0} analisados
+Disk space	Espaço em disco
+What's filling your drive	O que está enchendo seu disco
+Read-only: OptiMole deletes nothing here. Open a folder to decide for yourself.	Somente leitura: o OptiMole não apaga nada aqui. Abra uma pasta para decidir você mesmo.
+{0} free of {1}	{0} livres de {1}
+No drive found.	Nenhum disco encontrado.
+Scanning {0}…	Analisando {0}…
+Reading the drive…	Lendo o disco…
+Stop scanning	Parar a análise
+Scan {0}	Analisar {0}
+{0} files · {1}	{0} arquivos · {1}
+One to two minutes for a well-filled drive.	Um a dois minutos para um disco bem cheio.
+Open in File Explorer	Abrir no Explorador
+{0} · {1} files	{0} · {1} arquivos
+Go there	Ir para lá
+Files directly in this folder	Arquivos diretamente nesta pasta
+Parent folder	Pasta superior
+{0} files scanned · {1} protected folders skipped	{0} arquivos analisados · {1} pastas protegidas ignoradas
+Largest files	Maiores arquivos
+No file over 100 MB.	Nenhum arquivo acima de 100 MB.
+Click to show it in File Explorer.	Clique para mostrar no Explorador.
+Game session started	Sessão de jogo iniciada
+Game session	Sessão de jogo
+The whole machine for your game	A máquina inteira para o seu jogo
+While you play, the apps you pick are paused and their memory freed. When you're done, everything resumes exactly where it was.	Enquanto você joga, os apps escolhidos ficam em pausa e a memória deles é liberada. No fim, tudo volta exatamente de onde parou.
+Session running	Sessão em andamento
+{0} of memory handed to the game	{0} de memória entregues ao jogo
+performance mode on	modo desempenho ativo
+End the session	Encerrar a sessão
+Closing OptiMole also ends the session. After a crash, apps are resumed the next time OptiMole starts.	Fechar o OptiMole também encerra a sessão. Após uma falha, os apps são retomados na próxima vez que o OptiMole abrir.
+Preparing the session…	Preparando a sessão…
+About {0} of memory to free for the game.	Cerca de {0} de memória a liberar para o jogo.
+Performance mode during the session	Modo desempenho durante a sessão
+Start the session	Iniciar a sessão
+Open apps	Apps abertos
+Refresh	Atualizar
+System, security, audio, drivers, anti-cheat, Discord and game launchers are never offered.	Sistema, segurança, áudio, drivers, antitrapaça, Discord e launchers de jogos nunca são oferecidos.
+No background app to pause.	Nenhum app em segundo plano para pausar.
+Not needed while gaming	Desnecessário durante o jogo
+A paused app keeps everything (tabs, documents); it just stops responding until the session ends.	Um app em pausa mantém tudo (abas, documentos); só para de responder até a sessão terminar.
+app resumed	app retomado
+apps resumed	apps retomados
+app paused	app em pausa
+apps paused	apps em pausa
+app to pause	app a pausar
+apps to pause	apps a pausar
+Live	Ao vivo
+Network	Rede
+↓ download · ↑ {0}/s	↓ download · ↑ {0}/s
+Checking	Analisando
+Since the first cleanup: {0} freed over {1} runs	Desde a primeira limpeza: {0} liberados em {1} vezes
+Last automatic care: {0} ({1})	Última manutenção automática: {0} ({1})
+Previous game session ended: your apps have resumed.	Sessão de jogo anterior encerrada: seus apps foram retomados.
+Version {0} available	Versão {0} disponível
+Download	Baixar
+Stop checking	Parar de verificar
