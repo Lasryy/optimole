@@ -102,11 +102,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                     let painter = ui.painter();
                     painter.rect_filled(rect, egui::CornerRadius::same(8), alpha(pal.sunk, 0.6 * h));
                     let letter = mount.display().to_string().trim_end_matches('\\').to_string();
-                    painter.text(rect.min + vec2(12.0, 8.0), egui::Align2::LEFT_TOP, &letter, FontId::new(20.0, num()), if sel { pal.clay } else { pal.text });
+                    painter.text(rect.min + vec2(12.0, 8.0), egui::Align2::LEFT_TOP, &letter, FontId::new(20.0, num()), if sel { pal.brand } else { pal.text });
                     painter.text(
                         rect.min + vec2(12.0, 34.0),
                         egui::Align2::LEFT_TOP,
-                        trf("{0} libres sur {1}", "{0} free of {1}", &[&fmt_bytes(*free), &fmt_bytes(*total)]),
+                        {
+                            let s = trf("{0} libres sur {1}", "{0} free of {1}", &[&fmt_bytes(*free), &fmt_bytes(*total)]);
+                            if d.ssd { format!("SSD · {s}") } else { s }
+                        },
                         FontId::new(12.0, egui::FontFamily::Proportional),
                         pal.muted,
                     );
@@ -202,7 +205,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
 
         // ── Contenu du dossier courant
         stagger(ui, since, 2, |ui| {
-            rule(ui);
+            ui.add_space(2.0);
             let total = map.nodes[cur].size.max(1);
             let children: Vec<usize> = map.nodes[cur].children.iter().copied().take(40).collect();
             for (k, &c) in children.iter().enumerate() {
@@ -213,8 +216,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 let path = map.path_of(c);
                 let hint = diskmap::hint(&path);
                 let frac = node.size as f32 / total as f32;
-                let resp = hover_row(ui, |ui| {
-                    ui.add_space(10.0);
+                let resp = row_card(ui, |ui| {
                     let r = ui
                         .horizontal(|ui| {
                             ui.vertical(|ui| {
@@ -225,22 +227,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                                 }
                                 ui.add_space(4.0);
                                 let w = ui.available_width();
-                                let (bar, _) = ui.allocate_exact_size(vec2(w, 3.0), Sense::hover());
+                                let (bar, _) = ui.allocate_exact_size(vec2(w, 6.0), Sense::hover());
                                 let f = ui.ctx().animate_value_with_time(egui::Id::new(("disk-bar", c)), frac, 0.5);
-                                ui.painter().rect_filled(bar, egui::CornerRadius::same(1), pal.line);
-                                ui.painter().rect_filled(egui::Rect::from_min_size(bar.min, vec2(w * f, 3.0)), egui::CornerRadius::same(1), if k == 0 { pal.clay } else { pal.accent });
+                                ui.painter().rect_filled(bar, egui::CornerRadius::same(3), pal.sunk);
+                                ui.painter().rect_filled(egui::Rect::from_min_size(bar.min, vec2((w * f).max(6.0), 6.0)), egui::CornerRadius::same(3), if k == 0 { pal.accent } else { alpha(pal.accent, 0.55) });
                             });
                             ui.with_layout(Layout::right_to_left(egui::Align::Min), |ui| {
-                                ui.vertical(|ui| {
-                                    ui.with_layout(Layout::top_down(egui::Align::Max), |ui| {
-                                        ui.label(figure(fmt_bytes(node.size), 15.0));
-                                        ui.label(RichText::new(format!("{:.0} %", frac * 100.0)).font(FontId::new(12.0, num())).color(pal.muted));
-                                    });
-                                });
+                                ui.label(figure(fmt_bytes(node.size), 15.0));
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(format!("{:.0} %", frac * 100.0)).font(FontId::new(12.5, num())).color(pal.muted));
                             });
                         })
                         .response;
-                    ui.add_space(10.0);
                     r
                 });
                 let click = ui.interact(resp.rect, egui::Id::new(("disk-row", c)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -260,13 +258,15 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                         Where::Nowhere => None,
                     };
                     if let Some(t) = target {
-                        if link(ui, tr("Y aller", "Go there")).clicked() {
-                            app.go(t, now);
-                        }
-                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(16.0);
+                            if link(ui, tr("Y aller", "Go there")).clicked() {
+                                app.go(t, now);
+                            }
+                        });
+                        ui.add_space(8.0);
                     }
                 }
-                rule(ui);
             }
             if map.nodes[cur].own > 0 {
                 ui.add_space(10.0);
@@ -276,8 +276,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                         ui.label(figure(fmt_bytes(map.nodes[cur].own), 15.0));
                     });
                 });
-                ui.add_space(10.0);
-                rule(ui);
             }
             ui.add_space(16.0);
             ui.horizontal(|ui| {
@@ -331,7 +329,7 @@ fn big_files_side(ui: &mut egui::Ui, map: &Map) {
                                     ui.add(egui::Label::new(RichText::new(p).size(11.5).color(pal.muted)).truncate());
                                 });
                                 ui.with_layout(Layout::right_to_left(egui::Align::Min), |ui| {
-                                    ui.label(RichText::new(fmt_bytes(*size)).font(FontId::new(13.5, num())).color(if k < 3 { pal.clay } else { pal.text }));
+                                    ui.label(RichText::new(fmt_bytes(*size)).font(FontId::new(13.5, num())).color(if k < 3 { pal.brand } else { pal.text }));
                                 });
                             })
                             .response;

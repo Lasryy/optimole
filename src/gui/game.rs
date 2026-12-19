@@ -201,15 +201,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
             ))
             .size(12.5)
             .color(pal.muted));
-            ui.add_space(6.0);
-            rule(ui);
+            ui.add_space(8.0);
             if cands.is_empty() {
                 ui.add_space(12.0);
                 ui.label(muted(tr("Aucune appli de fond à mettre en pause.", "No background app to pause.")));
             }
             for (i, c) in cands.iter().enumerate() {
-                ui.add_space(10.0);
-                hover_row(ui, |ui| {
+                row_card(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.add_space(2.0);
@@ -224,7 +222,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                                     ui.label(RichText::new(format!("×{}", c.pids.len())).font(FontId::new(12.0, num())).color(pal.muted));
                                 }
                                 if c.suggested {
-                                    tag(ui, tr("Inutile en jeu", "Not needed while gaming"), pal.clay);
+                                    tag(ui, tr("Inutile en jeu", "Not needed while gaming"), pal.brand);
                                 }
                             });
                         });
@@ -233,8 +231,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                         });
                     });
                 });
-                ui.add_space(10.0);
-                rule(ui);
             }
             ui.add_space(14.0);
             ui.add(egui::Label::new(RichText::new(tr(

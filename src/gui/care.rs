@@ -159,13 +159,11 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
         ui.add_space(30.0);
 
         stagger(ui, since, 2, |ui| {
-            overline(ui, tr("Outils", "Tools"));
-            ui.add_space(6.0);
-            rule(ui);
+            heading(ui, tr("Outils", "Tools"));
+            ui.add_space(8.0);
             for (i, t) in tasks.iter().enumerate() {
                 let allowed = !t.admin || sys::is_admin();
-                ui.add_space(14.0);
-                hover_row(ui, |ui| ui.horizontal(|ui| {
+                row_card(ui, |ui| ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width() - 130.0);
                         ui.horizontal_wrapped(|ui| {
@@ -220,8 +218,6 @@ pub fn show_repair(app: &mut App, ui: &mut egui::Ui, _now: f64) {
                         ui.label(RichText::new(msg).size(13.0).color(if ok { pal.good } else { pal.warn }));
                     });
                 }
-                ui.add_space(14.0);
-                rule(ui);
             }
         });
         ui.add_space(40.0);
@@ -333,11 +329,11 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
                     });
                 });
                 ui.add_space(6.0);
-                rule(ui);
+                ui.add_space(2.0);
                 for id in group {
                     let Some(e) = store.entries.get(id).cloned() else { continue };
                     ui.add_space(12.0);
-                    hover_row(ui, |ui| ui.horizontal(|ui| {
+                    row_card(ui, |ui| ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.set_width(ui.available_width() - 140.0);
                             ui.label(body(&e.name));
@@ -357,8 +353,6 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
                             }
                         });
                     }));
-                    ui.add_space(12.0);
-                    rule(ui);
                 }
                 ui.add_space(24.0);
                 }

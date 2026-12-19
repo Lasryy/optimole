@@ -32,7 +32,8 @@ struct Step {
     title: &'static str,
     body: &'static str,
     points: [&'static str; 3],
-    numeral: Option<&'static str>,
+    /// Icône de la rubrique présentée (None : accueil et fin, avec le logo).
+    icon: Option<char>,
 }
 
 fn step(i: usize) -> Step {
@@ -45,7 +46,7 @@ fn step(i: usize) -> Step {
                 "OptiMole cleans and tunes Windows gently. First, pick your language.",
             ),
             points: ["", "", ""],
-            numeral: None,
+            icon: None,
         },
         1 => Step {
             overline: tr("Vue d'ensemble", "Overview"),
@@ -59,7 +60,7 @@ fn step(i: usize) -> Step {
                 tr("Chaque problème avec un bouton pour le corriger", "Every issue with a button to fix it"),
                 tr("Rien n'est modifié pendant l'analyse", "Nothing is changed while it checks"),
             ],
-            numeral: Some("01"),
+            icon: Some(I_HOME),
         },
         2 => Step {
             overline: tr("Nettoyage", "Cleaning"),
@@ -73,7 +74,7 @@ fn step(i: usize) -> Step {
                 tr("Jamais une appli ouverte, jamais vos documents", "Never an open app, never your documents"),
                 tr("Mots de passe, cookies et sessions protégés", "Passwords, cookies and sessions are protected"),
             ],
-            numeral: Some("02"),
+            icon: Some(I_BROOM),
         },
         3 => Step {
             overline: tr("Optimisation", "Tuning"),
@@ -87,7 +88,7 @@ fn step(i: usize) -> Step {
                 tr("Chaque valeur d'origine est sauvegardée", "Every original value is backed up"),
                 tr("Tout s'annule en un clic dans Restauration", "Everything can be undone in Restore"),
             ],
-            numeral: Some("03"),
+            icon: Some(I_TUNE),
         },
         4 => Step {
             overline: tr("Démarrage et réparation", "Startup and repair"),
@@ -101,7 +102,7 @@ fn step(i: usize) -> Step {
                 tr("Entretien rapide : DNS, mémoire, SSD", "Quick care: DNS, memory, SSD"),
                 tr("Réparation des fichiers système (DISM, SFC)", "System file repair (DISM, SFC)"),
             ],
-            numeral: Some("04"),
+            icon: Some(I_REPAIR),
         },
         _ => Step {
             overline: tr("C'est parti", "Let's go"),
@@ -115,7 +116,7 @@ fn step(i: usize) -> Step {
                 tr("Ce guide reste accessible via « Guide »", "This guide stays available under “Guide”"),
                 "",
             ],
-            numeral: None,
+            icon: None,
         },
     }
 }
@@ -149,7 +150,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
             for k in 0..STEPS {
                 let r = egui::Rect::from_min_size(bar.min + vec2(k as f32 * (seg + 8.0), 0.0), vec2(seg, 3.0));
                 let t = ui.ctx().animate_bool_with_time(egui::Id::new(("tourbar", k)), k <= i, 0.3);
-                ui.painter().rect_filled(r, CornerRadius::same(1), lerp_color(pal.line, pal.clay, t));
+                ui.painter().rect_filled(r, CornerRadius::same(1), lerp_color(pal.line, pal.brand, t));
             }
 
             // Contenu : texte à gauche, illustration à droite
@@ -171,7 +172,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                     } else {
                         for pt in st.points.iter().filter(|s| !s.is_empty()) {
                             ui.horizontal(|ui| {
-                                mark(ui, pal.clay);
+                                mark(ui, pal.brand);
                                 ui.add_space(4.0);
                                 ui.label(RichText::new(*pt).size(15.5).color(pal.text));
                             });
@@ -209,17 +210,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 ui.add_space(40.0);
                 ui.vertical(|ui| {
                     let w = ui.available_width();
-                    match st.numeral {
-                        Some(n) => {
-                            ui.label(RichText::new(n).font(FontId::new(180.0, display_light())).color(alpha(pal.clay, 0.85)));
-                            ui.add_space(-6.0);
-                            mole_scene(ui, w.min(420.0), &format!("tour_scene_{i}"));
+                    match st.icon {
+                        Some(ic) => {
+                            // tuile teintée avec l'icône de la rubrique ; elle se pose en douceur
+                            ui.add_space(30.0);
+                            let s = w.min(240.0);
+                            let (r, _) = ui.allocate_exact_size(vec2(s, s), Sense::hover());
+                            let t = if reduced_motion() { 1.0 } else { ui.ctx().animate_value_with_time(egui::Id::new(("tour-tile", i)), 1.0, 0.5) };
+                            let e = ease_out(t);
+                            let r = r.translate(vec2(0.0, (1.0 - e) * 10.0));
+                            ui.painter().rect_filled(r, CornerRadius::same(28), tint(pal.accent, pal.bg, if is_dark() { 0.14 } else { 0.10 }));
+                            paint_icon(ui.painter(), r.center(), ic, s * 0.36, alpha(pal.accent, e));
+                            let m = egui::Rect::from_min_size(r.min + vec2(18.0, 18.0), vec2(34.0, 34.0));
+                            draw_mark(ui.painter(), m, alpha(pal.brand, e), alpha(pal.text, e), tint(pal.accent, pal.bg, if is_dark() { 0.14 } else { 0.10 }));
                         }
                         None => {
                             ui.add_space(40.0);
                             let s = w.min(240.0);
                             let (r, _) = ui.allocate_exact_size(vec2(s, s), Sense::hover());
-                            draw_mark(ui.painter(), r, pal.text, pal.clay, pal.bg);
+                            draw_mark(ui.painter(), r, pal.brand, pal.text, pal.bg);
                         }
                     }
                 });

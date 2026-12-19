@@ -220,12 +220,9 @@ pub fn show_optimize(app: &mut App, ui: &mut egui::Ui, _now: f64) {
             stagger(ui, since, k, |ui| {
                 overline(ui, gname);
                 ui.add_space(6.0);
-                rule(ui);
+                ui.add_space(2.0);
                 for &i in &idx {
-                    ui.add_space(12.0);
-                    hover_row(ui, |ui| tweak_row(app, ui, i));
-                    ui.add_space(12.0);
-                    rule(ui);
+                    row_card(ui, |ui| tweak_row(app, ui, i));
                 }
                 ui.add_space(28.0);
             });
@@ -311,8 +308,21 @@ fn optimize_side(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             overline(ui, tr("À appliquer", "Ready to apply"));
             ui.add_space(4.0);
-            ui.label(RichText::new(pl(n, "réglage", "réglages", "setting", "settings")).font(FontId::new(28.0, display())).color(pal.text));
-            ui.label(muted(pl(active, "déjà actif", "déjà actifs", "already on", "already on")));
+            if n == 0 {
+                // rien de coché : on dit plutôt où on en est
+                ui.horizontal(|ui| {
+                    icon(ui, I_OK, 20.0, pal.good);
+                    ui.label(RichText::new(tr("Rien à appliquer", "Nothing to apply")).font(FontId::new(22.0, display())).color(pal.text));
+                });
+                ui.add(egui::Label::new(muted(trf(
+                    "{0} déjà actifs. Cochez un réglage pour l'ajouter.",
+                    "{0} already on. Tick a setting to add it.",
+                    &[&active],
+                ))).wrap());
+            } else {
+                ui.label(RichText::new(pl(n, "réglage", "réglages", "setting", "settings")).font(FontId::new(28.0, display())).color(pal.text));
+                ui.label(muted(pl(active, "déjà actif", "déjà actifs", "already on", "already on")));
+            }
             ui.add_space(22.0);
             if sys::is_admin() {
                 ui.horizontal(|ui| {
@@ -421,11 +431,10 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
         stagger(ui, since, 1, |ui| {
             overline(ui, tr("Programmes", "Programs"));
             ui.add_space(6.0);
-            rule(ui);
+            ui.add_space(2.0);
             for e in entries.iter_mut() {
                 let editable = can_edit(e);
-                ui.add_space(12.0);
-                hover_row(ui, |ui| ui.horizontal(|ui| {
+                row_card(ui, |ui| ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.add_space(2.0);
                         let mut on = e.enabled;
@@ -454,7 +463,7 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
                             if e.essential {
                                 tag(ui, tr("Système · conservé", "System · kept"), pal.muted);
                             } else if e.enabled && e.suggested_off {
-                                tag(ui, tr("Inutile au démarrage", "Not needed at startup"), pal.clay);
+                                tag(ui, tr("Inutile au démarrage", "Not needed at startup"), pal.brand);
                             }
                             if !e.essential && e.hive == Hive::Hklm && !sys::is_admin() {
                                 tag(ui, tr("Admin", "Admin"), pal.warn);
@@ -463,8 +472,6 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
                         ui.label(RichText::new(startup::exe_name(&e.command)).size(12.5).color(pal.muted)).on_hover_text(&e.command);
                     });
                 }));
-                ui.add_space(12.0);
-                rule(ui);
             }
         });
         ui.add_space(40.0);

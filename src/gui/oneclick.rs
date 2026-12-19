@@ -150,17 +150,26 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
 fn step(ui: &mut egui::Ui, n: usize, title: &str, detail: &str, items: &[String], state: Option<u8>) {
     let pal = p();
     ui.horizontal(|ui| {
-        ui.allocate_ui(vec2(78.0, 60.0), |ui| {
-            let col = match state {
-                Some(2) => pal.good,
-                Some(0) => pal.faint,
-                _ => pal.clay,
-            };
-            ui.label(RichText::new(format!("{n:02}")).font(FontId::new(46.0, display_light())).color(col));
-        });
+        // repère d'étape : pastille numérotée ; pleine et cochée une fois l'étape faite
+        let (r, _) = ui.allocate_exact_size(vec2(40.0, 30.0), Sense::hover());
+        let c = egui::pos2(r.min.x + 14.0, r.center().y);
+        match state {
+            Some(2) => {
+                ui.painter().circle_filled(c, 14.0, pal.good);
+                paint_icon(ui.painter(), c, I_CHECK, 13.0, pal.on_accent);
+            }
+            Some(0) => {
+                ui.painter().circle_stroke(c, 13.5, Stroke::new(1.0, pal.line));
+                ui.painter().text(c, egui::Align2::CENTER_CENTER, n.to_string(), FontId::new(13.0, semibold()), pal.faint);
+            }
+            _ => {
+                ui.painter().circle_stroke(c, 13.5, Stroke::new(1.5, pal.accent));
+                ui.painter().text(c, egui::Align2::CENTER_CENTER, n.to_string(), FontId::new(13.0, semibold()), pal.accent);
+            }
+        }
         ui.vertical(|ui| {
-            ui.add_space(6.0);
-            ui.label(RichText::new(title).font(FontId::new(19.0, display())).color(if state == Some(0) { pal.muted } else { pal.text }));
+            ui.add_space(4.0);
+            ui.label(RichText::new(title).font(FontId::new(18.0, display())).color(if state == Some(0) { pal.muted } else { pal.text }));
             ui.add(egui::Label::new(muted(detail)).wrap());
             if !items.is_empty() {
                 ui.add_space(6.0);
@@ -388,7 +397,7 @@ fn done(app: &mut App, ui: &mut egui::Ui, s: &Summary, now: f64) {
     if s.reboot {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            mark(ui, pal.clay);
+            mark(ui, pal.brand);
             ui.label(strong(tr("Redémarrez le PC pour profiter de tous les réglages.", "Restart the PC to get the full benefit of the settings.")));
         });
     }

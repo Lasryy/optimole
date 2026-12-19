@@ -221,15 +221,12 @@ fn ready_list(app: &mut App, ui: &mut egui::Ui, since: f64) {
                 ui.label(RichText::new(h).size(12.0).color(pal.muted));
             }
             ui.add_space(6.0);
-            rule(ui);
+            ui.add_space(2.0);
             for &i in &items {
-                ui.add_space(10.0);
                 let t = &set.targets[i];
                 let danger = matches!(t.kind, Kind::RecycleBin);
                 let note = t.note.map(|n| (n, if danger { pal.bad } else { pal.muted }));
-                hover_row(ui, |ui| option_row(ui, &mut app.clean.sel[i], true, &t.name, note, &fmt_bytes(set.scans[i].bytes)));
-                ui.add_space(10.0);
-                rule(ui);
+                row_card(ui, |ui| option_row(ui, &mut app.clean.sel[i], true, &t.name, note, &fmt_bytes(set.scans[i].bytes)));
             }
             ui.add_space(26.0);
         });
@@ -249,7 +246,7 @@ fn ready_list(app: &mut App, ui: &mut egui::Ui, since: f64) {
             .size(12.5)
             .color(pal.muted));
             ui.add_space(6.0);
-            rule(ui);
+            ui.add_space(2.0);
             for &i in &blocked {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {

@@ -58,7 +58,9 @@ fn busy(app: &App) -> bool {
             && app.page == Page::Clean
         || (app.page == Page::OneClick && app.oneclick.preparing())
         || (app.page == Page::Optimize && app.tune.is_loading())
-        || (app.page == Page::Disk && app.disk.busy())
+        || (app.page == Page::Disk && (app.disk.busy() || app.has_toast()))
+        // la vue d'ensemble attend ~25 s de mesures pour que les courbes aient de la matière
+        || (app.page == Page::Home && app.live.get().seq < 25)
 }
 
 pub fn step(app: &mut App, ctx: &egui::Context, now: f64) {

@@ -58,9 +58,6 @@ impl Snapshot {
     pub fn ram_frac(&self) -> f32 {
         self.ram_used as f32 / self.ram_total.max(1) as f32
     }
-    pub fn drive(&self, mount: &std::path::Path) -> Option<&Drive> {
-        self.drives.iter().find(|d| d.mount == mount)
-    }
 }
 
 #[link(name = "kernel32")]
@@ -163,7 +160,7 @@ fn sampler(shared: Arc<Mutex<Snapshot>>, procs: Arc<AtomicBool>, visible: Arc<At
         };
 
         let want_procs = procs.load(Ordering::Relaxed);
-        if want_procs && (tick % 2 == 0 || top.is_empty()) {
+        if want_procs && (tick.is_multiple_of(2) || top.is_empty()) {
             sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory());
             let ncpu = sys.cpus().len().max(1) as f32;
             let mut by: HashMap<String, (u64, u32, f32)> = HashMap::new();
