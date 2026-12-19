@@ -570,7 +570,7 @@ pub fn run(opts: &Opts, profile: Option<Profile>) -> OptimizeReport {
 
     let candidates: Vec<usize> = (0..tweaks.len())
         .filter(|&i| states[i] != Some(true))
-        .filter(|&i| !(tweaks[i].admin && !sys::is_admin()) || opts.dry_run)
+        .filter(|&i| !tweaks[i].admin || sys::is_admin() || opts.dry_run)
         .collect();
     let admin_skipped: Vec<&Tweak> = (0..tweaks.len())
         .filter(|&i| states[i] != Some(true) && tweaks[i].admin && !sys::is_admin() && !opts.dry_run)

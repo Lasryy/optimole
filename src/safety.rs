@@ -219,6 +219,12 @@ pub struct Guard {
     whitelist: Vec<String>,
 }
 
+impl Default for Guard {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Guard {
     pub fn new() -> Self {
         let mut allowed = Vec::new();
@@ -277,7 +283,7 @@ impl Guard {
             return Err("chemin non absolu");
         }
         let n = norm(p);
-        if self.exact_forbidden.iter().any(|e| *e == n) {
+        if self.exact_forbidden.contains(&n) {
             return Err("dossier racine protégé");
         }
         if !self.allowed.iter().any(|b| under(&n, b) && n != *b) {

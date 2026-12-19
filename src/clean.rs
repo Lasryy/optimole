@@ -160,6 +160,7 @@ fn cef_cache_leaves(root: &Path) -> Vec<PathBuf> {
     v
 }
 
+#[allow(clippy::vec_init_then_push)] // un catalogue lisible, une entrée par bloc
 pub fn catalog() -> Vec<Target> {
     use Category::*;
     let local = sys::env_path("LOCALAPPDATA").unwrap_or_default();

@@ -12,6 +12,8 @@ use optimole::{maintenance, startup, sys};
 // ───────────────────────── Optimisation ─────────────────────────
 
 type ApplyResult = Vec<(String, Result<(), String>, After)>;
+/// (point de restauration, résultat de chaque réglage)
+type Applied = (Option<Result<String, String>>, ApplyResult);
 
 #[derive(Default)]
 pub struct TunePage {
@@ -20,8 +22,8 @@ pub struct TunePage {
     pub sel: Vec<bool>,
     pub profile: usize,
     loading: Option<Job<Vec<Option<bool>>>>,
-    applying: Option<Job<(Option<Result<String, String>>, ApplyResult)>>,
-    results: Option<(Option<Result<String, String>>, ApplyResult)>,
+    applying: Option<Job<Applied>>,
+    results: Option<Applied>,
     pub restore_point: bool,
     loaded: bool,
     lasso: bool,
@@ -356,8 +358,6 @@ pub struct StartupPage {
     entries: Option<Vec<startup::StartupEntry>>,
 }
 
-/// Nom lisible de l'exécutable d'une commande de démarrage (sans le chemin).
-
 pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
     if app.startup.entries.is_none() {
         app.startup.entries = Some(startup::list());
@@ -414,9 +414,8 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
             overline(ui, tr("Programmes", "Programs"));
             ui.add_space(6.0);
             rule(ui);
-            for i in 0..entries.len() {
-                let editable = can_edit(&entries[i]);
-                let e = &mut entries[i];
+            for e in entries.iter_mut() {
+                let editable = can_edit(e);
                 ui.add_space(12.0);
                 hover_row(ui, |ui| ui.horizontal(|ui| {
                     ui.vertical(|ui| {
