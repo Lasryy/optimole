@@ -14,8 +14,8 @@ use optimole::ui::fmt_bytes;
 
 #[derive(Default)]
 pub struct DiskPage {
-    drives: Vec<(PathBuf, u64, u64)>,
-    selected: usize,
+    /// Lecteur choisi (None = celui de Windows).
+    selected: Option<PathBuf>,
     job: Option<Job<Map>>,
     cancel: Arc<AtomicBool>,
     map: Option<Arc<Map>>,
@@ -31,8 +31,7 @@ impl DiskPage {
 
 /// Lance l'analyse du lecteur sélectionné.
 pub fn start_scan(app: &mut App, ctx: &egui::Context) {
-    load_drives(&mut app.disk);
-    let Some((mount, _, _)) = app.disk.drives.get(app.disk.selected).cloned() else { return };
+    let mount = app.disk.selected.clone().unwrap_or_else(sys::system_drive);
     let cancel = Arc::new(AtomicBool::new(false));
     app.disk.cancel = cancel.clone();
     app.disk.map = None;
@@ -43,22 +42,6 @@ pub fn start_scan(app: &mut App, ctx: &egui::Context) {
             &cancel,
         )
     }));
-}
-
-fn load_drives(page: &mut DiskPage) {
-    if !page.drives.is_empty() {
-        return;
-    }
-    let disks = sysinfo::Disks::new_with_refreshed_list();
-    let mut v: Vec<(PathBuf, u64, u64)> = disks
-        .list()
-        .iter()
-        .filter(|d| !d.is_removable() && d.total_space() > 0)
-        .map(|d| (d.mount_point().to_path_buf(), d.available_space(), d.total_space()))
-        .collect();
-    let sysd = sys::system_drive();
-    v.sort_by_key(|d| (d.0 != sysd, d.0.clone()));
-    page.drives = v;
 }
 
 pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
@@ -86,8 +69,10 @@ fn open_in_explorer(path: &Path, select: bool) {
 }
 
 pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
-    load_drives(&mut app.disk);
     let ctx = ui.ctx().clone();
+    // espace libre des lecteurs : relevé en direct
+    let drives = app.live.get().drives;
+    let selected = app.disk.selected.clone().unwrap_or_else(sys::system_drive);
     let pal = p();
     let since = app.page_since;
 
@@ -109,9 +94,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
         // ── Lecteurs
         stagger(ui, since, 0, |ui| {
             ui.horizontal(|ui| {
-                let drives = app.disk.drives.clone();
-                for (k, (mount, free, total)) in drives.iter().enumerate() {
-                    let sel = k == app.disk.selected;
+                for d in &drives {
+                    let (mount, free, total) = (&d.mount, &d.free, &d.total);
+                    let sel = *mount == selected;
                     let (rect, resp) = ui.allocate_exact_size(vec2(170.0, 62.0), Sense::click());
                     let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || sel, 0.15);
                     let painter = ui.painter();
@@ -131,7 +116,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                     let col = if used > 0.9 { pal.bad } else if used > 0.8 { pal.warn } else { pal.accent };
                     painter.rect_filled(egui::Rect::from_min_size(bar.min, vec2(bar.width() * used, 3.0)), egui::CornerRadius::same(1), col);
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !sel && app.disk.job.is_none() {
-                        app.disk.selected = k;
+                        app.disk.selected = Some(mount.clone());
                         app.disk.map = None;
                         app.page_since = now;
                     }
@@ -140,10 +125,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
         });
         ui.add_space(22.0);
 
-        let Some((mount, _, _)) = app.disk.drives.get(app.disk.selected).cloned() else {
-            ui.label(muted(tr("Aucun lecteur trouvé.", "No drive found.")));
-            return;
-        };
+        let mount = selected.clone();
         let letter = mount.display().to_string().trim_end_matches('\\').to_string();
 
         // ── Analyse en cours

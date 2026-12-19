@@ -20,6 +20,13 @@ pub struct RepairPage {
     note: Option<String>,
 }
 
+impl RepairPage {
+    /// En revenant sur la page : l'état de l'entretien automatique est relu.
+    pub fn reload(&mut self) {
+        self.auto_on = None;
+    }
+}
+
 fn start(page: &mut RepairPage, ctx: &egui::Context, idx: usize) {
     page.results.remove(&idx);
     page.running = Some((
@@ -46,6 +53,7 @@ pub fn poll(app: &mut App, ctx: &egui::Context, now: f64) {
         }
         app.repair.results.insert(idx, r);
         app.repair.running = None;
+        app.refresh_diag();
         if !app.repair.queue.is_empty() {
             let next = app.repair.queue.remove(0);
             start(&mut app.repair, ctx, next);
@@ -364,6 +372,7 @@ pub fn show_restore(app: &mut App, ui: &mut egui::Ui, now: f64) {
         ui.add_space(40.0);
     });
     if let Some((t, c)) = toast {
+        app.refresh_diag();
         app.toast(t, c, now);
         app.startup_reload();
     }

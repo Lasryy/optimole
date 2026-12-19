@@ -8,97 +8,6 @@ use optimole::diagnose::{Goto, Sev};
 use optimole::i18n::{tr, trf};
 use optimole::ui::fmt_bytes;
 
-/// Mesures en direct (processeur, mémoire, disques, réseau, programmes), rafraîchies toutes les 1,5 s
-/// seulement quand la vue d'ensemble est affichée.
-#[derive(Default)]
-pub struct Monitor {
-    sys: Option<std::sync::Arc<std::sync::Mutex<(sysinfo::System, sysinfo::Networks)>>>,
-    last: f64,
-    pub cpu: f32,
-    pub threads: usize,
-    pub ram_used: u64,
-    pub ram_total: u64,
-    pub down: u64,
-    pub up: u64,
-    pub disks: Vec<(String, u64, u64)>,
-    /// (nom, mémoire, nombre de processus, % processeur)
-    pub top: Vec<(String, u64, u32, f32)>,
-}
-
-impl Clone for Monitor {
-    fn clone(&self) -> Self {
-        Monitor {
-            sys: None,
-            last: self.last,
-            cpu: self.cpu,
-            threads: self.threads,
-            ram_used: self.ram_used,
-            ram_total: self.ram_total,
-            down: self.down,
-            up: self.up,
-            disks: self.disks.clone(),
-            top: self.top.clone(),
-        }
-    }
-}
-
-impl Monitor {
-    pub fn tick(&mut self, ctx: &egui::Context, now: f64) {
-        let interval = 1.5;
-        if self.sys.is_some() && now - self.last < interval {
-            ctx.request_repaint_after(std::time::Duration::from_secs_f64(interval - (now - self.last)));
-            return;
-        }
-        let elapsed = if self.sys.is_some() { (now - self.last).max(0.5) } else { 1.0 };
-        self.last = now;
-        let cell = self.sys.get_or_insert_with(|| {
-            let mut s = sysinfo::System::new();
-            s.refresh_cpu_usage();
-            std::sync::Arc::new(std::sync::Mutex::new((s, sysinfo::Networks::new_with_refreshed_list())))
-        });
-        let Ok(mut guard) = cell.lock() else { return };
-        let (s, nets) = &mut *guard;
-        s.refresh_cpu_usage();
-        s.refresh_memory();
-        s.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_cpu().with_memory());
-        nets.refresh(true);
-        self.cpu = s.global_cpu_usage();
-        self.threads = s.cpus().len();
-        self.ram_total = s.total_memory();
-        self.ram_used = s.total_memory().saturating_sub(s.available_memory());
-        let (rx, tx) = nets.iter().fold((0u64, 0u64), |(a, b), (_, n)| (a + n.received(), b + n.transmitted()));
-        self.down = (rx as f64 / elapsed) as u64;
-        self.up = (tx as f64 / elapsed) as u64;
-        let ncpu = self.threads.max(1) as f32;
-        let mut by: std::collections::HashMap<String, (u64, u32, f32)> = std::collections::HashMap::new();
-        for p in s.processes().values() {
-            let n = p.name().to_string_lossy().trim_end_matches(".exe").to_string();
-            if n.to_lowercase().contains("idle") {
-                continue;
-            }
-            let e = by.entry(n).or_insert((0, 0, 0.0));
-            e.0 += p.memory();
-            e.1 += 1;
-            e.2 += p.cpu_usage() / ncpu;
-        }
-        let mut v: Vec<(String, u64, u32, f32)> = by.into_iter().map(|(n, (m, c, cpu))| (n, m, c, cpu)).collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
-        v.truncate(6);
-        self.top = v;
-        let sysd = optimole::sys::system_drive();
-        let disks = sysinfo::Disks::new_with_refreshed_list();
-        let mut d: Vec<(String, u64, u64, bool)> = disks
-            .list()
-            .iter()
-            .filter(|d| !d.is_removable() && d.total_space() > 0)
-            .map(|d| (d.mount_point().display().to_string().trim_end_matches('\\').trim_end_matches(':').to_string(), d.available_space(), d.total_space(), d.mount_point() == sysd.as_path()))
-            .collect();
-        d.sort_by_key(|x| (!x.3, x.0.clone()));
-        self.disks = d.into_iter().map(|(l, f, t, _)| (l, f, t)).collect();
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(interval));
-    }
-}
-
 fn headline(score: u32) -> (&'static str, &'static str) {
     match score {
         85..=100 => (
@@ -154,7 +63,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
     let since = app.page_since;
     let pal = p();
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        let analysing = app.diag_job.is_some() || app.diag.is_none();
+        let analysing = app.diag.is_none();
         let score = if analysing { None } else { app.diag.as_ref().map(|d| d.score) };
 
         // ── Accroche (gauche) + note (droite)
@@ -203,8 +112,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
         ui.add_space(18.0);
         stagger(ui, since, 1, |ui| ground_meter(ui, score, "meter"));
 
-        app.monitor.tick(ui.ctx(), now);
-        let m = app.monitor.clone();
+        let m = app.live.get();
         ui.add_space(26.0);
 
         // ── Chiffres clés en direct (mis à jour toutes les 1,5 s), séparés par des filets
@@ -246,10 +154,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 let ram_pct = m.ram_used as f32 / m.ram_total.max(1) as f32;
                 let ram_c = if ram_pct > 0.85 { pal.bad } else if ram_pct > 0.7 { pal.warn } else { pal.accent };
                 col(ui, tr("Mémoire", "Memory"), format!("{:.0} %", ram_pct * 100.0), format!("{} / {}", fmt_bytes(m.ram_used), fmt_bytes(m.ram_total)), Some((ram_pct, ram_c)), "b_ram");
-                if let Some((letter, free, total)) = m.disks.first().cloned() {
-                    let used = 1.0 - free as f32 / total.max(1) as f32;
+                if let Some(dr) = m.drives.first().cloned() {
+                    let (letter, free, total) = (dr.letter.trim_end_matches(':').to_string(), dr.free, dr.total);
+                    let used = dr.used_frac();
                     let c = if used > 0.9 { pal.bad } else if used > 0.8 { pal.warn } else { pal.accent };
-                    let others: Vec<String> = m.disks.iter().skip(1).map(|(l, f, _)| format!("{l} {}", fmt_bytes(*f))).collect();
+                    let others: Vec<String> = m.drives.iter().skip(1).map(|d| format!("{} {}", d.letter.trim_end_matches(':'), fmt_bytes(d.free))).collect();
                     let sub = if others.is_empty() {
                         format!("{} · {}", tr("libres", "free"), fmt_bytes(total))
                     } else {

@@ -25,6 +25,19 @@ pub struct CleanPage {
     pub set: Option<Arc<ScanSet>>,
     pub sel: Vec<bool>,
     confirm_bin: bool,
+    /// Instant de la dernière analyse : une analyse trop ancienne est refaite en revenant sur la page.
+    scanned_at: f64,
+}
+
+impl CleanPage {
+    /// En revenant sur la page : une analyse de plus de 2 minutes (ou un nettoyage terminé) est refaite.
+    pub fn stale(&self, now: f64) -> bool {
+        match self.phase {
+            Phase::Ready => now - self.scanned_at > 120.0,
+            Phase::Done(_) => true,
+            _ => false,
+        }
+    }
 }
 
 pub fn start_scan(app: &mut App, ctx: &egui::Context) {
@@ -41,6 +54,7 @@ pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
                     .map(|i| set.targets[i].default_on && set.scans[i].bytes > 0 && set.scans[i].blocked.is_none())
                     .collect();
                 app.clean.set = Some(Arc::new(set));
+                app.clean.scanned_at = now;
                 next = Some(Phase::Ready);
             }
         }
@@ -54,7 +68,7 @@ pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
     if let Some(n) = next {
         if let Phase::Done(o) = &n {
             app.toast(trf("{0} libérés", "{0} freed", &[&fmt_bytes(o.freed)]), p().good, now);
-            app.diag = None;
+            app.refresh_diag();
         }
         app.clean.phase = n;
         app.page_since = now;

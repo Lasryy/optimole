@@ -21,6 +21,9 @@ pub struct GamePage {
     started_at: f64,
     freed: u64,
     loaded: bool,
+    /// Liste relue en arrière-plan toutes les 3 s : la mémoire affichée reste vraie.
+    refresh: Option<Job<Vec<Candidate>>>,
+    refreshed_at: f64,
 }
 
 impl GamePage {
@@ -39,7 +42,24 @@ impl GamePage {
     }
 }
 
-pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
+pub fn poll(app: &mut App, ctx: &egui::Context, now: f64) {
+    // liste des applis tenue à jour tant qu'aucune session ne tourne
+    let g = &mut app.game;
+    if let Some(j) = &mut g.refresh {
+        if let Some(fresh) = j.poll() {
+            g.refresh = None;
+            g.refreshed_at = now;
+            if g.session.is_none() && g.starting.is_none() {
+                // le choix de l'utilisateur est gardé, appli par appli
+                let old: std::collections::HashMap<String, bool> =
+                    g.candidates.iter().flatten().zip(&g.sel).map(|(c, s)| (c.name.clone(), *s)).collect();
+                g.sel = fresh.iter().map(|c| old.get(&c.name).copied().unwrap_or(c.suggested)).collect();
+                g.candidates = Some(fresh);
+            }
+        }
+    } else if app.page == super::Page::Game && g.loaded && g.session.is_none() && g.starting.is_none() && now - g.refreshed_at > 3.0 {
+        g.refresh = Some(Job::spawn(ctx, |_| gamesession::candidates()));
+    }
     if let Some(j) = &mut app.game.starting {
         if let Some(s) = j.poll() {
             app.game.starting = None;

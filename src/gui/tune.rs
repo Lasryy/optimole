@@ -51,6 +51,14 @@ fn allowed(t: &Tweak) -> bool {
 }
 
 impl TunePage {
+    /// En revenant sur la page : l'état réel de Windows est relu (rien ne change s'il y a une action en cours).
+    pub fn reload(&mut self) {
+        if self.loading.is_none() && self.applying.is_none() {
+            self.loaded = false;
+            self.results = None;
+        }
+    }
+
     pub fn is_loading(&self) -> bool {
         !self.loaded || self.loading.is_some()
     }
@@ -102,7 +110,7 @@ pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
         app.tune.applying = None;
         app.tune.results = Some(r);
         app.tune.loaded = false;
-        app.diag = None;
+        app.refresh_diag();
         app.toast(pl(ok, "réglage appliqué", "réglages appliqués", "setting applied", "settings applied"), p().good, now);
     }
 }
@@ -462,6 +470,7 @@ pub fn show_startup(app: &mut App, ui: &mut egui::Ui, now: f64) {
         ui.add_space(40.0);
     });
     if let Some((t, c)) = toast {
+        app.refresh_diag();
         app.toast(t, c, now);
     }
 }

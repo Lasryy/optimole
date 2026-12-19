@@ -93,7 +93,7 @@ pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
         app.page_since = now;
         if done {
             app.toast(tr("Optimisation terminée", "Optimisation finished"), p().good, now);
-            app.diag = None;
+            app.refresh_diag();
             app.clean = Default::default();
             app.tune = Default::default();
         }

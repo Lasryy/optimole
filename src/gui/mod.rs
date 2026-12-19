@@ -5,6 +5,7 @@ mod clean;
 mod disk;
 mod game;
 mod home;
+mod live;
 mod oneclick;
 mod shots;
 mod tour;
@@ -123,6 +124,8 @@ pub struct App {
     pub page_since: f64,
     pub diag: Option<Report>,
     pub diag_job: Option<Job<Report>>,
+    /// Instant du dernier diagnostic ; il est refait en silence quand il vieillit ou après une action.
+    diag_at: f64,
     pub clean: clean::CleanPage,
     pub tune: tune::TunePage,
     pub startup: tune::StartupPage,
@@ -131,7 +134,8 @@ pub struct App {
     pub oneclick: oneclick::OneClick,
     pub disk: disk::DiskPage,
     pub game: game::GamePage,
-    pub monitor: home::Monitor,
+    /// Mesures en direct (processeur, mémoire, lecteurs, réseau, programmes).
+    pub live: live::Live,
     /// Vérification des mises à jour : tâche puis résultat (tag, adresse).
     update_job: Option<Job<Option<(String, String)>>>,
     update: Option<(String, String)>,
@@ -161,6 +165,7 @@ impl App {
             page_since: 0.0,
             diag: None,
             diag_job: None,
+            diag_at: 0.0,
             clean: Default::default(),
             tune: Default::default(),
             startup: Default::default(),
@@ -169,7 +174,7 @@ impl App {
             oneclick: Default::default(),
             disk: Default::default(),
             game: Default::default(),
-            monitor: Default::default(),
+            live: live::Live::start(&cc.egui_ctx),
             update_job: None,
             update: None,
             titlebar_dark: None,
@@ -195,6 +200,11 @@ impl App {
         }
     }
 
+    /// Après une action (nettoyage, réglages…) : le diagnostic sera refait en silence, sans effacer l'actuel.
+    pub fn refresh_diag(&mut self) {
+        self.diag_at = f64::NEG_INFINITY;
+    }
+
     /// Change la langue et recharge tout ce qui contient du texte calculé.
     pub fn set_lang(&mut self, l: Lang) {
         if i18n::current() == l {
@@ -214,6 +224,19 @@ impl App {
         if self.page != page {
             self.page = page;
             self.page_since = now;
+            self.on_enter(page, now);
+        }
+    }
+
+    /// Chaque page relit l'état réel en s'affichant : rien de périmé d'une visite à l'autre.
+    fn on_enter(&mut self, page: Page, now: f64) {
+        match page {
+            Page::Startup => self.startup = Default::default(),
+            Page::Restore => self.restore = Default::default(),
+            Page::Optimize => self.tune.reload(),
+            Page::Repair => self.repair.reload(),
+            Page::Clean if self.clean.stale(now) => self.clean = Default::default(),
+            _ => {}
         }
     }
 
@@ -228,13 +251,21 @@ impl App {
                 self.update_job = None;
             }
         }
+        let now = ctx.input(|i| i.time);
         if let Some(j) = &mut self.diag_job {
             if let Some(r) = j.poll() {
                 self.diag = Some(r);
                 self.diag_job = None;
+                self.diag_at = now;
             }
         }
-        if self.diag.is_none() && self.diag_job.is_none() && self.page == Page::Home {
+        // le diagnostic reste à jour : refait toutes les 45 s sur la vue d'ensemble, et après chaque action
+        let on_home = matches!(self.page, Page::Home | Page::OneClick);
+        let stale = now - self.diag_at > 45.0;
+        if self.diag_job.is_none() && on_home && (self.diag.is_none() || stale) && self.shots.is_none() {
+            self.start_diag(ctx);
+        }
+        if self.diag.is_none() && self.diag_job.is_none() {
             self.start_diag(ctx);
         }
     }
@@ -433,6 +464,9 @@ impl eframe::App for App {
         set_dark(ctx.theme() == egui::Theme::Dark);
         let pal = p();
         self.poll_jobs(&ctx);
+        // le relevé en direct ne redessine que les pages qui l'affichent
+        let measures = matches!(self.page, Page::Home | Page::Disk | Page::Game);
+        self.live.want(measures && self.tour.is_none(), self.page == Page::Home);
         clean::poll(self, &ctx, now);
         tune::poll(self, &ctx, now);
         care::poll(self, &ctx, now);
