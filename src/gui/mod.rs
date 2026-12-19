@@ -240,6 +240,10 @@ impl App {
         }
     }
 
+    pub fn has_toast(&self) -> bool {
+        self.toast.is_some()
+    }
+
     pub fn toast(&mut self, text: impl Into<String>, color: Color32, now: f64) {
         self.toast = Some(Toast { text: text.into(), color, until: now + 3.5 });
     }
@@ -272,102 +276,122 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui, now: f64) {
         let pal = p();
-        ui.add_space(28.0);
+        ui.add_space(22.0);
         ui.horizontal(|ui| {
-            ui.add_space(6.0);
-            logo(ui, 28.0);
-            ui.add_space(2.0);
-            ui.label(RichText::new("OptiMole").font(FontId::new(21.0, display())).color(pal.text));
+            ui.add_space(8.0);
+            logo(ui, 30.0);
+            ui.add_space(4.0);
+            ui.vertical(|ui| {
+                ui.add_space(3.0);
+                ui.label(RichText::new("OptiMole").font(FontId::new(20.0, display())).color(pal.text));
+            });
         });
-        ui.add_space(36.0);
+        ui.add_space(26.0);
 
         let items = [
-            (Page::Home, tr("Vue d'ensemble", "Overview")),
-            (Page::Clean, tr("Nettoyage", "Cleaning")),
-            (Page::Disk, tr("Espace disque", "Disk space")),
-            (Page::Optimize, tr("Optimisation", "Tuning")),
-            (Page::Game, tr("Session de jeu", "Game session")),
-            (Page::Startup, tr("Démarrage", "Startup")),
-            (Page::Repair, tr("Réparation", "Repair")),
-            (Page::Restore, tr("Restauration", "Restore")),
+            (Page::Home, I_HOME, tr("Vue d'ensemble", "Overview")),
+            (Page::Clean, I_BROOM, tr("Nettoyage", "Cleaning")),
+            (Page::Disk, I_DRIVE, tr("Espace disque", "Disk space")),
+            (Page::Optimize, I_TUNE, tr("Optimisation", "Tuning")),
+            (Page::Game, I_GAME, tr("Session de jeu", "Game session")),
+            (Page::Startup, I_POWER, tr("Démarrage", "Startup")),
+            (Page::Repair, I_REPAIR, tr("Réparation", "Repair")),
+            (Page::Restore, I_HISTORY, tr("Restauration", "Restore")),
         ];
         let mut rects = Vec::new();
         let mut sel_idx = 0usize;
-        for (i, (page, label)) in items.iter().enumerate() {
+        for (i, (page, ic, label)) in items.iter().enumerate() {
             let selected = self.page == *page || (*page == Page::Home && self.page == Page::OneClick);
             if selected {
                 sel_idx = i;
             }
-            let r = nav_item(ui, i + 1, label, selected);
+            let r = nav_item(ui, *ic, label, selected);
             rects.push(r.rect);
-            if r.clicked() {
+            if r.on_hover_text(format!("Ctrl+{}", i + 1)).clicked() {
                 self.go(*page, now);
             }
+            ui.add_space(2.0);
         }
-        // repère argile qui glisse d'une rubrique à l'autre
+        // repère émeraude qui glisse d'une rubrique à l'autre
         if let Some(r) = rects.get(sel_idx) {
-            let y = if reduced_motion() { r.center().y } else { ui.ctx().animate_value_with_time(egui::Id::new("nav-mark"), r.center().y, 0.28) };
-            ui.painter().rect_filled(egui::Rect::from_center_size(pos2(r.min.x + 1.5, y), vec2(3.0, 18.0)), CornerRadius::same(1), pal.clay);
+            let y = if reduced_motion() { r.center().y } else { ui.ctx().animate_value_with_time(egui::Id::new("nav-mark"), r.center().y, 0.25) };
+            ui.painter().rect_filled(egui::Rect::from_center_size(pos2(r.min.x + 2.0, y), vec2(3.0, 16.0)), CornerRadius::same(2), pal.accent);
         }
 
         let h = ui.available_height();
-        let extra = if self.update.is_some() { 74.0 } else { 0.0 };
-        ui.add_space((h - 210.0 - extra).max(10.0));
+        let extra = if self.update.is_some() { 96.0 } else { 0.0 };
+        let admin = sys::is_admin();
+        let footer = if admin { 118.0 } else { 150.0 };
+        ui.add_space((h - footer - extra).max(10.0));
+
+        // nouvelle version : petite carte discrète
         if let Some((tag, url)) = self.update.clone() {
-            ui.horizontal(|ui| {
-                ui.add_space(4.0);
-                mark(ui, pal.accent);
-                ui.label(RichText::new(trf("Version {0} disponible", "Version {0} available", &[&tag])).size(13.0).color(pal.text));
-            });
-            ui.horizontal(|ui| {
-                ui.add_space(22.0);
-                if link(ui, tr("Télécharger", "Download")).clicked() {
-                    sys::open_url(&url);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.add_space(22.0);
-                if ui.add(egui::Label::new(RichText::new(tr("Ne plus vérifier", "Stop checking")).size(12.0).color(pal.muted)).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    optimole::update::set_enabled(false);
-                    self.update = None;
-                }
-            });
-            ui.add_space(10.0);
+            Frame::new()
+                .fill(pal.surface)
+                .stroke(Stroke::new(1.0, pal.line))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(12, 10))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        icon(ui, I_UPDATE, 14.0, pal.accent);
+                        ui.label(RichText::new(trf("Version {0} disponible", "Version {0} available", &[&tag])).font(FontId::new(13.0, semibold())).color(pal.text));
+                    });
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if link(ui, tr("Télécharger", "Download")).clicked() {
+                            sys::open_url(&url);
+                        }
+                        ui.add_space(6.0);
+                        if ui.add(egui::Label::new(RichText::new(tr("Ne plus vérifier", "Stop checking")).size(12.5).color(pal.muted)).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            optimole::update::set_enabled(false);
+                            self.update = None;
+                        }
+                    });
+                });
+            ui.add_space(12.0);
         }
-        rule(ui);
-        ui.add_space(12.0);
+
+        // droits : une ligne d'état, et le bouton pour tout débloquer
         ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            let col = if sys::is_admin() { pal.good } else { pal.warn };
-            mark(ui, col);
-            ui.label(RichText::new(if sys::is_admin() { tr("Mode administrateur", "Administrator mode") } else { tr("Mode limité", "Limited mode") }).size(13.0).color(pal.text));
+            ui.add_space(8.0);
+            icon(ui, I_SHIELD, 14.0, if admin { pal.good } else { pal.warn });
+            ui.label(RichText::new(if admin { tr("Mode administrateur", "Administrator mode") } else { tr("Mode limité", "Limited mode") }).size(13.0).color(pal.text));
         });
-        ui.horizontal(|ui| {
-            ui.add_space(22.0);
-            if sys::is_admin() {
+        if admin {
+            ui.horizontal(|ui| {
+                ui.add_space(8.0);
                 ui.add(egui::Label::new(muted(tr("Toutes les fonctions sont disponibles.", "Every feature is available."))).wrap());
-            } else if link(ui, tr("Passer en administrateur", "Run as administrator")).clicked() {
-                if sys::relaunch_as_admin("") {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                } else {
-                    self.toast(tr("Élévation annulée.", "Elevation cancelled."), pal.warn, now);
+            });
+        } else {
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                if secondary(ui, tr("Passer en administrateur", "Run as administrator"), true).clicked() {
+                    if sys::relaunch_as_admin("") {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    } else {
+                        self.toast(tr("Élévation annulée.", "Elevation cancelled."), pal.warn, now);
+                    }
                 }
-            }
-        });
-        ui.add_space(16.0);
-        // langues : codes cliquables, la langue courante en argile
-        ui.horizontal_wrapped(|ui| {
-            ui.add_space(4.0);
-            ui.spacing_mut().item_spacing.x = 10.0;
+            });
+        }
+        ui.add_space(14.0);
+        rule(ui);
+        ui.add_space(8.0);
+        // langues : codes cliquables (la langue courante soulignée), aide à droite
+        ui.horizontal(|ui| {
+            ui.add_space(8.0);
+            ui.spacing_mut().item_spacing.x = 9.0;
             let cur = i18n::current();
             let mut chosen = None;
             let mut sel_rect = None;
             for l in Lang::ALL {
                 let sel = l == cur;
-                let g = ui.painter().layout_no_wrap(l.code().to_uppercase(), FontId::new(12.5, num()), pal.text);
-                let (r, resp) = ui.allocate_exact_size(g.size() + vec2(0.0, 4.0), Sense::click());
+                let g = ui.painter().layout_no_wrap(l.code().to_uppercase(), FontId::new(12.0, num()), pal.text);
+                let (r, resp) = ui.allocate_exact_size(g.size() + vec2(0.0, 6.0), Sense::click());
                 let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
-                let col = if sel { pal.clay } else { lerp_color(pal.muted, pal.text, h) };
+                let col = if sel { pal.text } else { lerp_color(pal.faint, pal.text, h) };
                 ui.painter().galley(r.min, g, col);
                 if sel {
                     sel_rect = Some(r);
@@ -376,22 +400,20 @@ impl App {
                     chosen = Some(l);
                 }
             }
-            // soulignement argile qui glisse vers la langue choisie
+            // soulignement émeraude qui glisse vers la langue choisie
             if let Some(r) = sel_rect {
                 let x = ui.ctx().animate_value_with_time(egui::Id::new("lang-u-x"), r.min.x, 0.25);
                 let w = ui.ctx().animate_value_with_time(egui::Id::new("lang-u-w"), r.width(), 0.25);
-                ui.painter().hline(x..=x + w, r.max.y, Stroke::new(1.5, pal.clay));
+                ui.painter().rect_filled(egui::Rect::from_min_size(pos2(x, r.max.y - 2.0), vec2(w, 2.0)), CornerRadius::same(1), pal.accent);
             }
             if let Some(l) = chosen {
                 self.set_lang(l);
             }
-        });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            if link(ui, tr("Revoir le guide", "Open the guide")).clicked() {
-                self.tour = Some(1);
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if icon_button(ui, I_HELP, tr("Revoir le guide", "Open the guide")).clicked() {
+                    self.tour = Some(1);
+                }
+            });
         });
     }
 
@@ -429,8 +451,8 @@ impl App {
                     .fill(pal.surface)
                     .stroke(Stroke::new(1.0, pal.line))
                     .corner_radius(CornerRadius::same(8))
-                    .inner_margin(Margin::symmetric(16, 11))
-                    .shadow(eframe::epaint::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(40) })
+                    .inner_margin(Margin::symmetric(16, 12))
+                    .shadow(eframe::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(if is_dark() { 90 } else { 28 }) })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             mark(ui, color);
@@ -442,18 +464,19 @@ impl App {
     }
 }
 
-/// Entrée de navigation : numéro discret + libellé ; la sélection est un trait argile.
-fn nav_item(ui: &mut egui::Ui, n: usize, label: &str, selected: bool) -> egui::Response {
+/// Entrée de navigation (style Windows 11) : icône + libellé ; la sélection est une pastille teintée.
+fn nav_item(ui: &mut egui::Ui, ic: char, label: &str, selected: bool) -> egui::Response {
     let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 35.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 38.0), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), 0.12);
-    let sel = ease_out(ui.ctx().animate_bool_with_time(resp.id.with("s"), selected, 0.2));
+    let sel = ease_out(ui.ctx().animate_bool_with_time(resp.id.with("s"), selected, 0.18));
     let pal = p();
     let painter = ui.painter();
-    let x = rect.min.x + 14.0 + 4.0 * hover * (1.0 - sel);
-    painter.text(pos2(x, rect.center().y), Align2::LEFT_CENTER, format!("{n:02}"), FontId::new(11.5, num()), lerp_color(pal.faint, pal.clay, sel));
+    let fill = lerp_color(alpha(pal.sunk, hover), tint(pal.accent, pal.sidebar, if is_dark() { 0.14 } else { 0.10 }), sel);
+    painter.rect_filled(rect, CornerRadius::same(6), fill);
+    paint_icon(painter, pos2(rect.min.x + 22.0, rect.center().y), ic, 16.0, lerp_color(lerp_color(pal.muted, pal.text, hover), pal.accent, sel));
     let col = lerp_color(lerp_color(pal.muted, pal.text, hover), pal.text, sel);
-    painter.text(pos2(x + 28.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::new(15.0, if selected { semibold() } else { FontFamily::Proportional }), col);
+    painter.text(pos2(rect.min.x + 44.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::new(14.0, if selected { semibold() } else { FontFamily::Proportional }), col);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -512,17 +535,26 @@ impl eframe::App for App {
             return;
         }
 
+        // fond de fenêtre (barre latérale) sous le calque arrondi du contenu
+        ui.painter().rect_filled(ui.max_rect(), 0.0, pal.sidebar);
         egui::Panel::left("nav")
-            .exact_size(226.0)
+            .exact_size(244.0)
             .resizable(false)
-            .frame(Frame::new().fill(pal.sidebar).inner_margin(Margin::symmetric(16, 0)))
+            .show_separator_line(false)
+            .frame(Frame::new().fill(pal.sidebar).inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 14 }))
             .show(ui, |ui| {
                 ui.multiply_opacity(lang_fade);
                 self.sidebar(ui, now)
             });
 
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(pal.bg).inner_margin(Margin { left: 48, right: 48, top: 34, bottom: 0 }))
+            .frame(
+                Frame::new()
+                    .fill(pal.bg)
+                    .stroke(Stroke::new(1.0, pal.line))
+                    .corner_radius(CornerRadius { nw: 10, ne: 0, sw: 0, se: 0 })
+                    .inner_margin(Margin { left: 40, right: 40, top: 30, bottom: 0 }),
+            )
             .show(ui, |ui| {
                 let t = if reduced_motion() { 1.0 } else { (((now - self.page_since) / 0.2) as f32).clamp(0.0, 1.0) };
                 if t < 1.0 {
@@ -561,48 +593,50 @@ fn setup_fonts(ctx: &egui::Context) {
     let read = |files: &[&str]| files.iter().find_map(|f| std::fs::read(dir.join(f)).ok());
     let base: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
 
-    let add = |fonts: &mut FontDefinitions, key: &str, bytes: &Option<Vec<u8>>, wght: Option<f32>| -> bool {
+    // Segoe UI Variable (Windows 11) : graisse et taille optique réglées par instance ;
+    // sinon (Windows 10) les fichiers Segoe UI classiques.
+    let add = |fonts: &mut FontDefinitions, key: &str, bytes: &Option<Vec<u8>>, axes: Option<(f32, f32)>| -> bool {
         let Some(b) = bytes else { return false };
         let mut fd = FontData::from_owned(b.clone());
-        if let Some(wg) = wght {
-            fd = fd.tweak(FontTweak { coords: VariationCoords::new([("wght", wg)]), ..Default::default() });
+        if let Some((wght, opsz)) = axes {
+            fd = fd.tweak(FontTweak { coords: VariationCoords::new([("wght", wght), ("opsz", opsz)]), ..Default::default() });
         }
         fonts.font_data.insert(key.to_string(), Arc::new(fd));
         true
     };
-
-    // Texte : Segoe UI Variable (Windows 11), sinon Segoe UI.
     let var = read(&["SegUIVar.ttf"]);
-    let (has_body, has_semi) = if var.is_some() {
-        (add(&mut fonts, "body", &var, Some(400.0)), add(&mut fonts, "body-semi", &var, Some(600.0)))
+    let ok = if var.is_some() {
+        add(&mut fonts, "body", &var, Some((400.0, 10.5)))
+            && add(&mut fonts, "body-semi", &var, Some((600.0, 10.5)))
+            && add(&mut fonts, "num", &var, Some((500.0, 10.5)))
+            && add(&mut fonts, "disp", &var, Some((640.0, 36.0)))
+            && add(&mut fonts, "disp-light", &var, Some((330.0, 36.0)))
     } else {
-        (add(&mut fonts, "body", &read(&["segoeui.ttf"]), None), add(&mut fonts, "body-semi", &read(&["seguisb.ttf"]), None))
+        let regular = read(&["segoeui.ttf"]);
+        let semi = read(&["seguisb.ttf", "segoeuib.ttf"]);
+        add(&mut fonts, "body", &regular, None)
+            && add(&mut fonts, "body-semi", &semi, None)
+            && add(&mut fonts, "num", &semi, None)
+            && add(&mut fonts, "disp", &semi, None)
+            && add(&mut fonts, "disp-light", &read(&["segoeuisl.ttf", "segoeui.ttf"]), None)
     };
-    // Titres et chiffres : Bahnschrift (variable).
-    let bahn = read(&["bahnschrift.ttf"]);
-    let has_disp = add(&mut fonts, "bahn-600", &bahn, Some(600.0));
-    let has_light = add(&mut fonts, "bahn-300", &bahn, Some(300.0));
-    let has_num = add(&mut fonts, "bahn-400", &bahn, Some(400.0));
     let has_icons = add(&mut fonts, "icons", &read(&["SegoeIcons.ttf", "segmdl2.ttf"]), None);
 
-    let chain = |first: Option<&str>, fallback: Option<&str>| {
+    let chain = |first: Option<&str>| {
         let mut v: Vec<String> = Vec::new();
         if let Some(f) = first {
-            v.push(f.into());
-        }
-        if let Some(f) = fallback {
             v.push(f.into());
         }
         v.extend(base.iter().cloned());
         v
     };
-    let body = has_body.then_some("body");
-    fonts.families.insert(FontFamily::Proportional, chain(body, None));
-    fonts.families.insert(semibold(), chain(has_semi.then_some("body-semi"), body));
-    fonts.families.insert(display(), chain(has_disp.then_some("bahn-600"), has_semi.then_some("body-semi")));
-    fonts.families.insert(display_light(), chain(has_light.then_some("bahn-300"), body));
-    fonts.families.insert(num(), chain(has_num.then_some("bahn-400"), body));
-    fonts.families.insert(icons(), chain(has_icons.then_some("icons"), body));
+    let pick = |k: &'static str| ok.then_some(k);
+    fonts.families.insert(FontFamily::Proportional, chain(pick("body")));
+    fonts.families.insert(semibold(), chain(pick("body-semi")));
+    fonts.families.insert(display(), chain(pick("disp")));
+    fonts.families.insert(display_light(), chain(pick("disp-light")));
+    fonts.families.insert(num(), chain(pick("num")));
+    fonts.families.insert(icons(), chain(has_icons.then_some("icons")));
     ctx.set_fonts(fonts);
 }
 
@@ -622,7 +656,7 @@ fn visuals_for(pal: &Pal, dark: bool) -> egui::Visuals {
         w.fg_stroke = Stroke::new(1.0, pal.text);
         w.corner_radius = CornerRadius::same(6);
     }
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, pal.muted);
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, pal.faint);
     v.selection.bg_fill = alpha(pal.accent, 0.25);
     v.selection.stroke = Stroke::new(1.0, pal.accent);
     v.hyperlink_color = pal.accent;
@@ -634,7 +668,7 @@ fn setup_style(ctx: &egui::Context) {
     ctx.set_visuals_of(egui::Theme::Dark, visuals_for(&DARK, true));
     ctx.all_styles_mut(|s| {
         use egui::TextStyle::*;
-        s.text_styles.insert(Body, FontId::new(14.5, FontFamily::Proportional));
+        s.text_styles.insert(Body, FontId::new(14.0, FontFamily::Proportional));
         s.text_styles.insert(Button, FontId::new(14.0, semibold()));
         s.text_styles.insert(Heading, FontId::new(26.0, display()));
         s.text_styles.insert(Small, FontId::new(12.0, FontFamily::Proportional));
@@ -652,7 +686,7 @@ pub fn run() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("OptiMole")
-            .with_inner_size([1180.0, 780.0])
+            .with_inner_size([1200.0, 800.0])
             .with_min_inner_size([980.0, 640.0])
             .with_icon(Arc::new(window_icon())),
         centered: true,
@@ -661,14 +695,15 @@ pub fn run() -> eframe::Result {
     eframe::run_native("OptiMole", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }
 
-/// En-tête de page : sur-titre numéroté, titre, une phrase.
+/// En-tête de page : nom de la rubrique, titre, une phrase.
 pub fn page_header(ui: &mut egui::Ui, n: &str, title_text: &str, sub: &str) {
     // marge : la zone de défilement rognerait les accents des capitales (É)
-    ui.add_space(6.0);
-    overline(ui, n);
+    ui.add_space(4.0);
+    // « 05 · Session de jeu » → « Session de jeu » : plus de numérotation
+    overline(ui, n.rsplit(" · ").next().unwrap_or(n));
     ui.add_space(2.0);
     title(ui, title_text);
     ui.add_space(4.0);
-    ui.add(egui::Label::new(RichText::new(sub).size(14.5).color(p().muted)).wrap());
-    ui.add_space(26.0);
+    ui.add(egui::Label::new(RichText::new(sub).size(14.0).color(p().muted)).wrap());
+    ui.add_space(24.0);
 }

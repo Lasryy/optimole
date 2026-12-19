@@ -1,29 +1,35 @@
-//! Système visuel d'OptiMole — « la taupe et son terrier ».
-//! Palette terre (sable / terre sombre selon le thème de Windows), accent mousse,
-//! argile pour le museau et l'attention. Titres et chiffres en Bahnschrift.
+//! Système visuel d'OptiMole — « Taupinière ».
+//! Neutres légèrement teintés de vert, un seul accent émeraude, Segoe UI Variable partout,
+//! icônes Segoe Fluent. Listes en cartes-lignes (comme les Paramètres de Windows 11),
+//! un seul bouton plein par écran, des chiffres qui bougent en douceur.
 
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, CornerRadius, FontFamily, FontId, Frame, Margin, Pos2, Rect, Response, RichText,
     Sense, Shape, Stroke, StrokeKind, Ui,
 };
-use std::f32::consts::PI;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // ───────────── Palettes ─────────────
 
 pub struct Pal {
+    /// Fond du contenu (le calque principal).
     pub bg: Color32,
+    /// Fond de la fenêtre : barre latérale et bordure du calque.
     pub sidebar: Color32,
+    /// Cartes et lignes de liste.
     pub surface: Color32,
+    /// Pistes, survols, zones en creux.
     pub sunk: Color32,
     pub line: Color32,
     pub text: Color32,
     pub muted: Color32,
     pub faint: Color32,
+    /// Émeraude des actions (boutons, liens, sélection).
     pub accent: Color32,
     pub accent_hover: Color32,
     pub on_accent: Color32,
-    pub clay: Color32,
+    /// Émeraude de la marque (logo, repères).
+    pub brand: Color32,
     pub good: Color32,
     pub warn: Color32,
     pub bad: Color32,
@@ -33,42 +39,40 @@ const fn c(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-/// Sable : clair, chaud, papier.
 pub const LIGHT: Pal = Pal {
-    bg: c(0xF2EDE4),
-    sidebar: c(0xEBE4D8),
-    surface: c(0xFAF7F1),
-    sunk: c(0xE5DDCF),
-    line: c(0xDAD0C0),
-    text: c(0x231F1A),
-    muted: c(0x6C6356),
-    faint: c(0x857A6B),
-    accent: c(0x2E6A4C),
-    accent_hover: c(0x245A3F),
-    on_accent: c(0xF5F1E8),
-    clay: c(0xB5562F),
-    good: c(0x2E6A4C),
-    warn: c(0x9C6410),
-    bad: c(0xA8372B),
+    bg: c(0xF7F9F6),
+    sidebar: c(0xECEFEB),
+    surface: c(0xFDFEFC),
+    sunk: c(0xE8ECE7),
+    line: c(0xDCE2DA),
+    text: c(0x131815),
+    muted: c(0x535E56),
+    faint: c(0x7A847D),
+    accent: c(0x0B7F57),
+    accent_hover: c(0x086A48),
+    on_accent: c(0xF6FBF8),
+    brand: c(0x12A06E),
+    good: c(0x0B7F57),
+    warn: c(0x9E5A00),
+    bad: c(0xC0392B),
 };
 
-/// Terre : sombre, chaud, jamais noir pur.
 pub const DARK: Pal = Pal {
-    bg: c(0x191612),
-    sidebar: c(0x141210),
-    surface: c(0x211D18),
-    sunk: c(0x2A2520),
-    line: c(0x342E27),
-    text: c(0xECE5DA),
-    muted: c(0xA3998B),
-    faint: c(0x8A8174),
-    accent: c(0x8FC2A2),
-    accent_hover: c(0xA6D2B6),
-    on_accent: c(0x12231A),
-    clay: c(0xD47C55),
-    good: c(0x8FC2A2),
-    warn: c(0xDDA94A),
-    bad: c(0xE47A64),
+    bg: c(0x151916),
+    sidebar: c(0x0E110F),
+    surface: c(0x1B201C),
+    sunk: c(0x242A25),
+    line: c(0x2C332E),
+    text: c(0xE7ECE8),
+    muted: c(0x9DA8A0),
+    faint: c(0x77827A),
+    accent: c(0x3DD39A),
+    accent_hover: c(0x66E0B1),
+    on_accent: c(0x06251A),
+    brand: c(0x3DD39A),
+    good: c(0x3DD39A),
+    warn: c(0xE8A84A),
+    bad: c(0xF07B67),
 };
 
 static IS_DARK: AtomicBool = AtomicBool::new(false);
@@ -77,30 +81,54 @@ pub fn set_dark(dark: bool) {
     IS_DARK.store(dark, Ordering::Relaxed);
 }
 
+pub fn is_dark() -> bool {
+    IS_DARK.load(Ordering::Relaxed)
+}
+
 pub fn p() -> &'static Pal {
-    if IS_DARK.load(Ordering::Relaxed) {
+    if is_dark() {
         &DARK
     } else {
         &LIGHT
     }
 }
 
-// ───────────── Icône système (Segoe Fluent Icons / MDL2), usage parcimonieux ─────────────
+// ───────────── Icônes Segoe Fluent ─────────────
+pub const I_HOME: char = '\u{E80F}';
+pub const I_BROOM: char = '\u{EA99}';
+pub const I_DRIVE: char = '\u{EDA2}';
+pub const I_TUNE: char = '\u{E9E9}';
+pub const I_GAME: char = '\u{E7FC}';
+pub const I_POWER: char = '\u{E7E8}';
+pub const I_REPAIR: char = '\u{E90F}';
+pub const I_HISTORY: char = '\u{E81C}';
+pub const I_WARN: char = '\u{E7BA}';
+pub const I_ERROR: char = '\u{EA39}';
+pub const I_INFO: char = '\u{E946}';
+pub const I_OK: char = '\u{E930}';
 pub const I_LOCK: char = '\u{E72E}';
+pub const I_SHIELD: char = '\u{EA18}';
+pub const I_HELP: char = '\u{E897}';
+pub const I_CHIP: char = '\u{E950}';
+pub const I_MEMORY: char = '\u{E964}';
+pub const I_NET: char = '\u{E8CB}';
+pub const I_UPDATE: char = '\u{E777}';
+pub const I_CHECK: char = '\u{E73E}';
 
 // ───────────── Typographie ─────────────
+/// Segoe UI Variable Text, graisse 600.
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
 }
-/// Bahnschrift 600 : titres.
+/// Segoe UI Variable Display, graisse 650 : titres.
 pub fn display() -> FontFamily {
     FontFamily::Name("display".into())
 }
-/// Bahnschrift 300 : grands chiffres.
+/// Segoe UI Variable Display, graisse 350 : grands chiffres.
 pub fn display_light() -> FontFamily {
     FontFamily::Name("display-light".into())
 }
-/// Bahnschrift 400 : chiffres et sur-titres.
+/// Segoe UI Variable, graisse 500 : chiffres et petites étiquettes.
 pub fn num() -> FontFamily {
     FontFamily::Name("num".into())
 }
@@ -118,35 +146,42 @@ pub fn alpha(c: Color32, a: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8)
 }
 
+/// Couleur posée sur un fond : mélange opaque (évite les bords sales de la transparence).
+pub fn tint(c: Color32, on: Color32, a: f32) -> Color32 {
+    lerp_color(on, c, a)
+}
+
 pub fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(4)
 }
 
 pub fn score_color(score: u32) -> Color32 {
     match score {
-        80..=100 => p().good,
-        55..=79 => p().warn,
+        70..=100 => p().good,
+        50..=69 => p().warn,
         _ => p().bad,
     }
 }
 
-/// Sur-titre : petites capitales espacées en Bahnschrift.
+/// Étiquette de section : petite, demi-grasse, en retrait de couleur. Jamais en capitales.
 pub fn overline(ui: &mut Ui, text: &str) {
-    let mut job = egui::text::LayoutJob::default();
-    let fmt = egui::TextFormat { font_id: FontId::new(12.0, num()), color: p().muted, extra_letter_spacing: 1.4, ..Default::default() };
-    job.append(&text.to_uppercase(), 0.0, fmt);
-    ui.label(job);
+    ui.label(RichText::new(text).font(FontId::new(13.0, semibold())).color(p().muted));
+}
+
+/// Titre de groupe dans une page.
+pub fn heading(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).font(FontId::new(16.0, semibold())).color(p().text));
 }
 
 pub fn title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(FontId::new(30.0, display())).color(p().text));
+    ui.label(RichText::new(text).font(FontId::new(28.0, display())).color(p().text));
 }
 
 pub fn body(text: impl Into<String>) -> RichText {
-    RichText::new(text).size(14.5).color(p().text)
+    RichText::new(text).size(14.0).color(p().text)
 }
 pub fn strong(text: impl Into<String>) -> RichText {
-    RichText::new(text).font(FontId::new(14.5, semibold())).color(p().text)
+    RichText::new(text).font(FontId::new(14.0, semibold())).color(p().text)
 }
 pub fn muted(text: impl Into<String>) -> RichText {
     RichText::new(text).size(13.0).color(p().muted)
@@ -159,6 +194,11 @@ pub fn icon(ui: &mut Ui, ch: char, size: f32, color: Color32) -> Response {
     ui.label(RichText::new(ch.to_string()).font(FontId::new(size, icons())).color(color))
 }
 
+/// Icône dessinée à une position précise (centre).
+pub fn paint_icon(painter: &egui::Painter, center: Pos2, ch: char, size: f32, color: Color32) {
+    painter.text(center, Align2::CENTER_CENTER, ch, FontId::new(size, icons()), color);
+}
+
 /// Filet horizontal pleine largeur.
 pub fn rule(ui: &mut Ui) {
     let r = ui.available_rect_before_wrap();
@@ -166,34 +206,53 @@ pub fn rule(ui: &mut Ui) {
     ui.add_space(1.0);
 }
 
-/// Petit marqueur carré coloré (sévérité, puces).
+/// Pastille d'état ronde.
 pub fn mark(ui: &mut Ui, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(8.0, 18.0), Sense::hover());
-    ui.painter().rect_filled(Rect::from_center_size(rect.center(), vec2(8.0, 8.0)), CornerRadius::same(2), color);
+    let (rect, _) = ui.allocate_exact_size(vec2(10.0, 18.0), Sense::hover());
+    ui.painter().circle_filled(rect.center(), 4.0, color);
 }
 
-/// Étiquette discrète : casse normale, filet fin.
+/// Étiquette : pastille teintée, texte de la couleur, coins entièrement arrondis.
 pub fn tag(ui: &mut Ui, text: &str, color: Color32) {
-    let font = FontId::new(12.0, FontFamily::Proportional);
+    let font = FontId::new(12.0, semibold());
     let galley = ui.painter().layout_no_wrap(text.to_string(), font, color);
-    let size = galley.size() + vec2(14.0, 4.0);
+    let size = galley.size() + vec2(16.0, 6.0);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect_stroke(rect, CornerRadius::same(5), Stroke::new(1.0, alpha(color, 0.45)), StrokeKind::Inside);
-    ui.painter().galley(rect.min + vec2(7.0, 2.0), galley, color);
+    let fill = tint(color, p().surface, if is_dark() { 0.16 } else { 0.11 });
+    ui.painter().rect_filled(rect, CornerRadius::same(255), fill);
+    ui.painter().galley(rect.min + vec2(8.0, 3.0), galley, color);
 }
 
-/// Panneau : surface simple, filet fin, coins discrets. À réserver aux vrais regroupements.
+/// Carte : surface, filet fin, coins de 8 px. À réserver aux vrais regroupements.
 pub fn panel<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
         .fill(p().surface)
-        .corner_radius(CornerRadius::same(10))
+        .corner_radius(CornerRadius::same(8))
         .stroke(Stroke::new(1.0, p().line))
-        .inner_margin(Margin::symmetric(22, 18))
+        .inner_margin(Margin::symmetric(20, 16))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui)
         })
         .inner
+}
+
+/// Ligne de liste en carte (comme les Paramètres de Windows 11) : surface, filet, survol teinté.
+/// Les lignes se suivent avec 4 px d'écart : `row_card` ajoute l'espace après elle.
+pub fn row_card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let pal = p();
+    let bg = ui.painter().add(Shape::Noop);
+    let r = Frame::new().inner_margin(Margin::symmetric(16, 12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui)
+    });
+    let rect = r.response.rect;
+    let hovered = ui.rect_contains_pointer(rect);
+    let t = ui.ctx().animate_bool_with_time(r.response.id.with("row-h"), hovered, 0.12);
+    let fill = lerp_color(pal.surface, tint(pal.sunk, pal.surface, 0.6), t);
+    ui.painter().set(bg, egui::epaint::RectShape::new(rect, CornerRadius::same(6), fill, Stroke::new(1.0, pal.line), StrokeKind::Inside));
+    ui.add_space(4.0);
+    r.inner
 }
 
 static REDUCED: AtomicBool = AtomicBool::new(false);
@@ -206,37 +265,37 @@ pub fn reduced_motion() -> bool {
     REDUCED.load(Ordering::Relaxed)
 }
 
-/// Apparition en cascade : chaque bloc monte de 14 px en se dévoilant (450 ms, décélération douce).
+/// Apparition en cascade : chaque bloc monte de 10 px en se dévoilant (380 ms, décélération douce).
 pub fn stagger<R>(ui: &mut Ui, since: f64, index: usize, add: impl FnOnce(&mut Ui) -> R) -> R {
     if reduced_motion() {
         return add(ui);
     }
     let now = ui.input(|i| i.time);
-    let t = (((now - since) as f32 - index as f32 * 0.07) / 0.45).clamp(0.0, 1.0);
+    let t = (((now - since) as f32 - index as f32 * 0.06) / 0.38).clamp(0.0, 1.0);
     if t < 1.0 {
         ui.ctx().request_repaint();
     }
     let e = ease_out(t);
-    ui.add_space((1.0 - e) * 14.0);
+    ui.add_space((1.0 - e) * 10.0);
     let r = ui
         .scope(|ui| {
             ui.multiply_opacity(e);
             add(ui)
         })
         .inner;
-    ui.add_space(-(1.0 - e) * 14.0);
+    ui.add_space(-(1.0 - e) * 10.0);
     r
 }
 
-/// Ligne qui s'éclaire au survol (fond sable discret, 150 ms).
+/// Zone qui s'éclaire au survol (sans fond au repos).
 pub fn hover_row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let bg = ui.painter().add(Shape::Noop);
     let r = ui.scope(add);
-    let rect = r.response.rect.expand2(vec2(12.0, 6.0));
+    let rect = r.response.rect.expand2(vec2(10.0, 5.0));
     let hovered = ui.rect_contains_pointer(rect);
-    let t = ui.ctx().animate_bool_with_time(r.response.id.with("row-h"), hovered, 0.15);
+    let t = ui.ctx().animate_bool_with_time(r.response.id.with("row-h"), hovered, 0.12);
     if t > 0.0 {
-        ui.painter().set(bg, egui::epaint::RectShape::filled(rect, CornerRadius::same(8), alpha(p().sunk, 0.55 * t)));
+        ui.painter().set(bg, egui::epaint::RectShape::filled(rect, CornerRadius::same(6), alpha(p().sunk, 0.7 * t)));
     }
     r.inner
 }
@@ -250,16 +309,16 @@ enum Kind {
 }
 
 fn button(ui: &mut Ui, text: &str, enabled: bool, kind: Kind, big: bool) -> Response {
-    let font = FontId::new(if big { 15.5 } else { 14.0 }, semibold());
+    let font = FontId::new(if big { 15.0 } else { 14.0 }, semibold());
     let galley = ui.painter().layout_no_wrap(text.to_string(), font, p().text);
-    let pad = if big { vec2(24.0, 13.0) } else { vec2(16.0, 9.0) };
+    let pad = if big { vec2(22.0, 11.0) } else { vec2(16.0, 8.0) };
     let size = galley.size() + pad * 2.0;
     let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
-    let hover = ui.ctx().animate_bool_with_time(resp.id.with("h"), enabled && resp.hovered(), 0.14);
-    // appui : le bouton s'enfonce en douceur (80 ms) puis revient
-    let press = ui.ctx().animate_bool_with_time(resp.id.with("p"), enabled && resp.is_pointer_button_down_on(), 0.08);
-    let rect = rect.shrink2(vec2(2.0 * press, 1.5 * press));
-    let cr = CornerRadius::same(8);
+    let hover = ui.ctx().animate_bool_with_time(resp.id.with("h"), enabled && resp.hovered(), 0.12);
+    // appui : le bouton s'enfonce d'un pixel et s'assombrit (70 ms)
+    let press = ui.ctx().animate_bool_with_time(resp.id.with("p"), enabled && resp.is_pointer_button_down_on(), 0.07);
+    let rect = rect.translate(vec2(0.0, press));
+    let cr = CornerRadius::same(6);
     let pal = p();
     let painter = ui.painter();
     let text_color = match (kind, enabled) {
@@ -268,11 +327,13 @@ fn button(ui: &mut Ui, text: &str, enabled: bool, kind: Kind, big: bool) -> Resp
             pal.faint
         }
         (Kind::Primary, true) => {
-            painter.rect_filled(rect, cr, lerp_color(pal.accent, pal.accent_hover, hover));
+            let fill = lerp_color(lerp_color(pal.accent, pal.accent_hover, hover), pal.accent_hover, press);
+            painter.rect_filled(rect, cr, fill);
             pal.on_accent
         }
         (Kind::Secondary, true) => {
-            painter.rect(rect, cr, alpha(pal.sunk, hover), Stroke::new(1.0, lerp_color(pal.line, pal.muted, hover)), StrokeKind::Inside);
+            let fill = lerp_color(pal.surface, tint(pal.sunk, pal.surface, 0.7), hover.max(press));
+            painter.rect(rect, cr, fill, Stroke::new(1.0, lerp_color(pal.line, pal.faint, hover * 0.6)), StrokeKind::Inside);
             pal.text
         }
     };
@@ -293,10 +354,13 @@ pub fn primary_big(ui: &mut Ui, text: &str, enabled: bool) -> Response {
 pub fn secondary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     button(ui, text, enabled, Kind::Secondary, false)
 }
+pub fn secondary_big(ui: &mut Ui, text: &str, enabled: bool) -> Response {
+    button(ui, text, enabled, Kind::Secondary, true)
+}
 
-/// Lien texte avec flèche ; passe à la ligne si la place manque ; souligné au survol.
+/// Lien texte : émeraude, souligné au survol ; passe à la ligne si la place manque.
 pub fn link(ui: &mut Ui, text: &str) -> Response {
-    link_text(ui, &format!("{text} →"))
+    link_text(ui, text)
 }
 
 /// Lien « retour » : flèche vers la gauche.
@@ -311,41 +375,55 @@ fn link_text(ui: &mut Ui, text: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(0.0, 4.0), Sense::click());
     let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
     let painter = ui.painter();
-    painter.galley(rect.min, galley.clone(), p().accent);
+    let col = lerp_color(p().accent, p().accent_hover, h);
+    painter.galley_with_override_text_color(rect.min, galley.clone(), col);
     if h > 0.0 {
         let y = rect.min.y + galley.size().y + 1.0;
-        painter.hline(rect.min.x..=rect.min.x + galley.size().x * h, y, Stroke::new(1.0, p().accent));
+        painter.hline(rect.min.x..=rect.min.x + galley.size().x * h, y, Stroke::new(1.0, col));
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-// ───────────── Interrupteur ─────────────
+/// Bouton-icône discret (aide, ouvrir) : carré arrondi qui s'éclaire au survol.
+pub fn icon_button(ui: &mut Ui, ch: char, hint: &str) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
+    let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let pal = p();
+    if h > 0.0 {
+        ui.painter().rect_filled(rect, CornerRadius::same(6), alpha(pal.sunk, h));
+    }
+    paint_icon(ui.painter(), rect.center(), ch, 15.0, lerp_color(pal.muted, pal.text, h));
+    resp.on_hover_text(hint).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+// ───────────── Interrupteur (style Windows 11) ─────────────
 pub fn toggle(ui: &mut Ui, on: &mut bool, enabled: bool) -> Response {
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(40.0, 22.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(40.0, 20.0), if enabled { Sense::click() } else { Sense::hover() });
     if enabled && resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
-    let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.16);
-    let t = ease_out(t);
+    let t = ease_out(ui.ctx().animate_bool_with_time(resp.id, *on, 0.16));
+    let hover = ui.ctx().animate_bool_with_time(resp.id.with("h"), enabled && resp.hovered(), 0.12);
     let pal = p();
     let painter = ui.painter();
-    let track = lerp_color(pal.line, pal.accent, t);
-    let mut knob = lerp_color(pal.surface, pal.on_accent, t);
-    if enabled {
-        painter.rect_filled(rect, CornerRadius::same(11), track);
-    } else {
-        // indisponible : piste en pointillé visuel (contour), bouton pâle
-        painter.rect_stroke(rect.shrink(0.5), CornerRadius::same(11), Stroke::new(1.0, alpha(track, 0.9)), StrokeKind::Inside);
-        knob = if *on { alpha(pal.accent, 0.55) } else { pal.line };
-    }
-    // appui : le bouton du curseur s'étire vers sa destination
+    let cr = CornerRadius::same(10);
+    let (track_on, knob_off) = if enabled { (pal.accent, pal.muted) } else { (alpha(pal.accent, 0.4), pal.faint) };
+    // éteint : contour + bouton sombre ; allumé : piste pleine + bouton clair
+    painter.rect(
+        rect,
+        cr,
+        alpha(track_on, t),
+        Stroke::new(1.0, lerp_color(knob_off, track_on, t)),
+        StrokeKind::Inside,
+    );
     let press = ui.ctx().animate_bool_with_time(resp.id.with("p"), enabled && resp.is_pointer_button_down_on(), 0.1);
-    let x = egui::lerp((rect.left() + 11.0)..=(rect.right() - 11.0), t);
-    let stretch = 5.0 * press;
-    let kx0 = if *on { x - stretch } else { x };
-    let kx1 = if *on { x } else { x + stretch };
-    painter.rect_filled(Rect::from_min_max(pos2(kx0 - 8.0, rect.center().y - 8.0), pos2(kx1 + 8.0, rect.center().y + 8.0)), CornerRadius::same(8), knob);
+    let x = egui::lerp((rect.left() + 10.0)..=(rect.right() - 10.0), t);
+    let r = 5.0 + 1.0 * hover;
+    let stretch = 4.0 * press;
+    let knob = lerp_color(knob_off, pal.on_accent, t);
+    let (x0, x1) = if *on { (x - stretch, x) } else { (x, x + stretch) };
+    painter.rect_filled(Rect::from_min_max(pos2(x0 - r, rect.center().y - r), pos2(x1 + r, rect.center().y + r)), CornerRadius::same(8), knob);
     if enabled {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -353,13 +431,13 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, enabled: bool) -> Response {
     }
 }
 
-/// Onglets texte avec soulignement qui glisse. Renvoie true si changement.
+/// Onglets texte : le soulignement émeraude glisse vers l'onglet choisi. Renvoie true si changement.
 pub fn tabs(ui: &mut Ui, id: &str, options: &[&str], selected: &mut usize) -> bool {
-    let font = FontId::new(15.0, semibold());
-    let gap = 28.0;
+    let font = FontId::new(14.0, semibold());
+    let gap = 26.0;
     let galleys: Vec<_> = options.iter().map(|o| ui.painter().layout_no_wrap(o.to_string(), font.clone(), p().text)).collect();
     let w: f32 = galleys.iter().map(|g| g.size().x).sum::<f32>() + gap * (options.len() as f32 - 1.0);
-    let h = galleys[0].size().y + 12.0;
+    let h = galleys[0].size().y + 14.0;
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let painter = ui.painter().clone();
     let mut x = rect.min.x;
@@ -373,120 +451,115 @@ pub fn tabs(ui: &mut Ui, id: &str, options: &[&str], selected: &mut usize) -> bo
             *selected = i;
             changed = true;
         }
-        let col = if i == *selected { p().text } else if resp.hovered() { p().muted } else { p().faint };
+        let col = if i == *selected || resp.hovered() { p().text } else { p().muted };
         painter.galley_with_override_text_color(pos2(x, rect.min.y), g.clone(), col);
         x += g.size().x + gap;
     }
     let pos = ui.ctx().animate_value_with_time(egui::Id::new(id).with("u"), xs[*selected].0, 0.22);
     let wid = ui.ctx().animate_value_with_time(egui::Id::new(id).with("w"), xs[*selected].1, 0.22);
-    painter.hline(rect.min.x..=rect.max.x, rect.max.y - 1.0, Stroke::new(1.0, p().line));
-    painter.rect_filled(Rect::from_min_size(pos2(pos, rect.max.y - 3.0), vec2(wid, 3.0)), CornerRadius::same(1), p().clay);
+    painter.rect_filled(Rect::from_min_size(pos2(pos, rect.max.y - 3.0), vec2(wid, 3.0)), CornerRadius::same(2), p().accent);
     changed
 }
 
-// ───────────── La taupe ─────────────
+// ───────────── La marque « Taupinière » ─────────────
+//
+// Dans un carré de 256 : un dôme de terre (deux Bézier cubiques, base verticale), une galerie en arc
+// au centre de la base, le museau de la taupe posé à l'entrée. Voir brand/optimole-mark.svg.
 
-/// Petit « reniflement » du nez de la marque toutes les ~5 s ; ne redessine que pendant le geste.
-fn sniff(ctx: &egui::Context) -> f32 {
-    if reduced_motion() {
-        return 0.0;
-    }
-    let t = ctx.input(|i| i.time) as f32;
-    let period = 5.0;
-    let ph = t % period;
-    if ph < 0.6 {
-        ctx.request_repaint();
-        ((ph / 0.6) * PI * 2.0).sin().abs()
-    } else {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f32(period - ph));
-        0.0
-    }
+const DOME_BASE: f32 = 193.0;
+
+fn cubic(p0: Pos2, p1: Pos2, p2: Pos2, p3: Pos2, t: f32) -> Pos2 {
+    let u = 1.0 - t;
+    let k = |a: f32, b: f32, c: f32, d: f32| u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
+    pos2(k(p0.x, p1.x, p2.x, p3.x), k(p0.y, p1.y, p2.y, p3.y))
 }
 
-/// La marque posée sur une ligne : `ground` = point de contact (bas, sous le centre du O).
-pub fn draw_mark_on(painter: &egui::Painter, ground: Pos2, size: f32, hole: Color32) {
-    let pal = p();
-    // dans le carré 256 de la marque, le bas du O est à y≈216 et son centre à x≈112
-    let rect = Rect::from_min_size(pos2(ground.x - size * 112.0 / 256.0, ground.y - size * 216.0 / 256.0), vec2(size, size));
-    let s = sniff(painter.ctx());
-    draw_mark(painter, rect, pal.text, pal.clay, hole);
-    if s > 0.0 {
-        // halo léger autour du nez pendant le reniflement
-        let k = rect.width() / 256.0;
-        let nose = rect.min + vec2((233.0 + 4.0) * k, (90.0 - 12.0) * k);
-        painter.circle_stroke(nose, 12.5 * k * (1.0 + 0.6 * s), Stroke::new(1.0, alpha(pal.clay, 0.5 * (1.0 - s * 0.5))));
-    }
+/// Contour du dôme dans le carré 256 (gauche → sommet → droite).
+fn dome_points() -> Vec<Pos2> {
+    let (p0, p1, p2, p3) = (pos2(22.0, DOME_BASE), pos2(22.0, 119.0), pos2(68.0, 63.0), pos2(128.0, 63.0));
+    let mut v: Vec<Pos2> = (0..=20).map(|i| cubic(p0, p1, p2, p3, i as f32 / 20.0)).collect();
+    let right: Vec<Pos2> = v.iter().rev().skip(1).map(|q| pos2(256.0 - q.x, q.y)).collect();
+    v.extend(right);
+    v
 }
 
-/// Marque OptiMole « O-taupe » : un O épais dont le bord s'étire en museau, nez argile détaché.
-/// `rect` = carré où dessiner ; `body`, `hole` = couleurs du corps et de l'œil du O.
-pub fn draw_mark(painter: &egui::Painter, rect: Rect, body: Color32, nose: Color32, hole: Color32) {
-    // Géométrie d'origine dans un carré de 256 (voir brand/optimole-mark.svg).
+/// Dessine la marque dans `rect` (carré). `hole` = couleur du fond, visible dans la galerie.
+pub fn draw_mark(painter: &egui::Painter, rect: Rect, dome: Color32, nose: Color32, hole: Color32) {
     let s = rect.width() / 256.0;
-    let o = rect.min + vec2(4.0 * s, -12.0 * s);
-    let pt = |x: f32, y: f32| o + vec2(x * s, y * s);
-    let (cx, cy, r) = (108.0f32, 140.0f32, 88.0f32);
-    let mut pts = vec![pt(220.0, 96.0), pt(189.8, 172.4)];
-    let (a0, a1) = (21.6f32.to_radians(), 295.6f32.to_radians());
-    for i in 1..48 {
-        let a = a0 + (a1 - a0) * i as f32 / 48.0;
-        pts.push(pt(cx + r * a.cos(), cy + r * a.sin()));
+    let o = rect.min;
+    let pt = |q: Pos2| o + vec2(q.x * s, q.y * s);
+    painter.add(Shape::convex_polygon(dome_points().into_iter().map(pt).collect(), dome, Stroke::NONE));
+    // galerie : demi-cercle de rayon 40 sur un rectangle 80 × 32
+    let mut t: Vec<Pos2> = vec![pt(pos2(168.0, DOME_BASE)), pt(pos2(88.0, DOME_BASE))];
+    for i in 0..=16 {
+        let a = std::f32::consts::PI * (1.0 + i as f32 / 16.0);
+        t.push(pt(pos2(128.0 + 40.0 * a.cos(), 161.0 + 40.0 * a.sin())));
     }
-    pts.push(pt(146.0, 60.6));
-    painter.add(Shape::convex_polygon(pts, body, Stroke::NONE));
-    painter.circle_filled(pt(cx, cy), 26.0 * s, hole);
-    painter.circle_filled(pt(233.0, 90.0), 12.5 * s, nose);
+    painter.add(Shape::convex_polygon(t, hole, Stroke::NONE));
+    painter.circle_filled(pt(pos2(128.0, 175.0)), 17.0 * s, nose);
+}
+
+/// Marque aux couleurs du thème, posée sur `hole`.
+pub fn logo_on(painter: &egui::Painter, rect: Rect, hole: Color32) {
+    let pal = p();
+    draw_mark(painter, rect, pal.brand, pal.text, hole);
 }
 
 /// Logo de la barre latérale : la marque seule.
 pub fn logo(ui: &mut Ui, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
-    let pal = p();
-    draw_mark(ui.painter(), rect, pal.text, pal.clay, pal.sidebar);
+    logo_on(ui.painter(), rect, p().sidebar);
 }
 
-/// Illustration des états vides / de réussite : la marque se pose sur la ligne de sol.
+/// Illustration des états vides et de réussite : la taupinière se pose sur une ligne de sol,
+/// puis le museau sort (300 ms plus tard).
 pub fn mole_scene(ui: &mut Ui, width: f32, id: &str) {
-    let h = width * 0.3;
+    let h = (width * 0.26).clamp(70.0, 120.0);
     let (rect, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
-    let t = if reduced_motion() { 1.0 } else { ui.ctx().animate_value_with_time(egui::Id::new(id), 1.0, 0.7) };
-    let e = ease_out(t);
+    let t = if reduced_motion() { 1.6 } else { ui.ctx().animate_value_with_time(egui::Id::new(id), 1.6, 1.0) };
+    let e = ease_out((t / 0.8).min(1.0));
+    let nose = ease_out(((t - 0.7) / 0.5).clamp(0.0, 1.0));
     let pal = p();
     let painter = ui.painter();
-    let ground_y = rect.min.y + h * 0.82;
-    // sol : une ligne, puis trois strates fines de longueurs décalées
-    painter.hline(rect.min.x..=rect.min.x + width * e, ground_y, Stroke::new(1.5, pal.line));
-    for (k, (a, b)) in [(0.06f32, 0.62f32), (0.18, 0.92), (0.0, 0.46)].iter().enumerate() {
-        let y = ground_y + 8.0 * (k as f32 + 1.0);
-        painter.hline((rect.min.x + width * a)..=(rect.min.x + width * b * e), y, Stroke::new(1.0, alpha(pal.line, 0.9 - k as f32 * 0.25)));
+    let ground = rect.min.y + h * 0.86;
+    let size = h * 0.95;
+    let cx = rect.min.x + size * 0.62;
+    painter.hline(rect.min.x..=rect.min.x + (size * 1.6 + width * 0.2) * e, ground, Stroke::new(1.5, pal.line));
+    let mrect = Rect::from_min_size(pos2(cx - size / 2.0, ground - size * DOME_BASE / 256.0 + (1.0 - e) * 8.0), vec2(size, size));
+    let dome = alpha(pal.brand, e);
+    let k = mrect.width() / 256.0;
+    painter.add(Shape::convex_polygon(dome_points().into_iter().map(|q| mrect.min + vec2(q.x * k, q.y * k)).collect(), dome, Stroke::NONE));
+    let mut tun: Vec<Pos2> = vec![mrect.min + vec2(168.0 * k, DOME_BASE * k), mrect.min + vec2(88.0 * k, DOME_BASE * k)];
+    for i in 0..=16 {
+        let a = std::f32::consts::PI * (1.0 + i as f32 / 16.0);
+        tun.push(mrect.min + vec2((128.0 + 40.0 * a.cos()) * k, (161.0 + 40.0 * a.sin()) * k));
     }
-    // la marque descend se poser
-    let size = h * 0.78;
-    let x = rect.min.x + width * 0.18;
-    draw_mark_on(painter, pos2(x, ground_y - (1.0 - e) * 18.0), size, pal.bg);
-    if t < 1.0 {
+    painter.add(Shape::convex_polygon(tun, pal.bg, Stroke::NONE));
+    if nose > 0.0 {
+        painter.circle_filled(mrect.min + vec2(128.0 * k, (175.0 + (1.0 - nose) * 14.0) * k), 17.0 * k * nose, pal.text);
+    }
+    if t < 1.6 {
         ui.ctx().request_repaint();
     }
 }
 
 // ───────────── Progression ─────────────
 
-/// Barre de progression : piste arrondie, remplissage mousse qui s'anime en douceur.
+/// Barre de progression : piste arrondie, remplissage émeraude qui s'anime en douceur.
 /// `frac = None` → indéterminé : un segment glisse d'un bout à l'autre.
 pub fn progress_bar(ui: &mut Ui, frac: Option<f32>, id: &str) {
     let w = ui.available_width();
-    let h = 6.0;
+    let h = 4.0;
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let pal = p();
     let painter = ui.painter_at(rect);
-    let cr = CornerRadius::same(3);
+    let cr = CornerRadius::same(2);
     painter.rect_filled(rect, cr, pal.sunk);
     match frac {
         Some(f) => {
             let f = if reduced_motion() { f } else { ui.ctx().animate_value_with_time(egui::Id::new(id), f.clamp(0.0, 1.0), 0.4) };
             if f > 0.0 {
-                let fill = Rect::from_min_size(rect.min, vec2((w * f).max(h), h));
-                painter.rect_filled(fill, cr, pal.accent);
+                painter.rect_filled(Rect::from_min_size(rect.min, vec2((w * f).max(h), h)), cr, pal.accent);
             }
         }
         None => {
@@ -500,7 +573,7 @@ pub fn progress_bar(ui: &mut Ui, frac: Option<f32>, id: &str) {
     }
 }
 
-/// Ancien nom conservé : la progression est désormais une barre.
+/// Ancien nom conservé : la progression est une barre.
 pub fn tunnel(ui: &mut Ui, frac: Option<f32>, id: &str) {
     progress_bar(ui, frac, id);
 }
@@ -512,19 +585,18 @@ pub fn skeleton(ui: &mut Ui, rows: usize) {
     let t = ui.input(|i| i.time) as f32;
     let sweep = if reduced_motion() { -1.0 } else { (t * 0.6).fract() };
     for r in 0..rows {
-        let (rect, _) = ui.allocate_exact_size(vec2(w, 58.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(w, 60.0), Sense::hover());
         let painter = ui.painter_at(rect);
+        painter.rect(rect.shrink2(vec2(0.0, 2.0)), CornerRadius::same(6), pal.surface, Stroke::new(1.0, pal.line), StrokeKind::Inside);
         let y = rect.center().y;
-        // reflet : plus clair quand la vague passe sur cette ligne
         let pos = r as f32 / rows.max(1) as f32;
         let glow = (1.0 - ((sweep - pos).abs() * 4.0)).clamp(0.0, 1.0);
-        let col = lerp_color(pal.sunk, pal.line, 0.35 * glow);
-        painter.rect_filled(Rect::from_center_size(pos2(rect.min.x + 20.0, y), vec2(40.0, 22.0)), CornerRadius::same(11), col);
-        let wa = w * (0.32 + 0.18 * ((r * 7 % 5) as f32 / 5.0));
-        painter.rect_filled(Rect::from_min_size(pos2(rect.min.x + 56.0, y - 12.0), vec2(wa, 10.0)), CornerRadius::same(5), col);
-        painter.rect_filled(Rect::from_min_size(pos2(rect.min.x + 56.0, y + 4.0), vec2(wa * 0.7, 8.0)), CornerRadius::same(4), lerp_color(col, pal.bg, 0.35));
-        painter.rect_filled(Rect::from_min_size(pos2(rect.max.x - 70.0, y - 8.0), vec2(70.0, 12.0)), CornerRadius::same(5), col);
-        painter.hline(rect.x_range(), rect.max.y - 0.5, Stroke::new(1.0, pal.line));
+        let col = lerp_color(pal.sunk, pal.line, 0.5 * glow);
+        painter.circle_filled(pos2(rect.min.x + 28.0, y), 9.0, col);
+        let wa = w * (0.30 + 0.18 * ((r * 7 % 5) as f32 / 5.0));
+        painter.rect_filled(Rect::from_min_size(pos2(rect.min.x + 52.0, y - 11.0), vec2(wa, 9.0)), CornerRadius::same(4), col);
+        painter.rect_filled(Rect::from_min_size(pos2(rect.min.x + 52.0, y + 4.0), vec2(wa * 0.65, 7.0)), CornerRadius::same(3), lerp_color(col, pal.surface, 0.4));
+        painter.rect_filled(Rect::from_min_size(pos2(rect.max.x - 86.0, y - 6.0), vec2(62.0, 11.0)), CornerRadius::same(5), col);
     }
     ui.ctx().request_repaint();
 }
@@ -537,88 +609,78 @@ fn ease_in_out(t: f32) -> f32 {
     }
 }
 
-/// Règle graduée « ligne de sol » : la marque se pose à la position de la note.
-pub fn ground_meter(ui: &mut Ui, score: Option<u32>, id: &str) {
-    let w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(w, 84.0), Sense::hover());
-    let pal = p();
-    let painter = ui.painter();
-    let ground = rect.min.y + 50.0;
-    for i in 0..=20 {
-        let x = rect.min.x + w * i as f32 / 20.0;
-        let major = i % 5 == 0;
-        painter.vline(x, ground..=ground + if major { 10.0 } else { 5.0 }, Stroke::new(1.0, if major { pal.muted } else { pal.faint }));
-        if major {
-            let anchor = if i == 0 { Align2::LEFT_TOP } else if i == 20 { Align2::RIGHT_TOP } else { Align2::CENTER_TOP };
-            painter.text(pos2(x, ground + 14.0), anchor, format!("{}", i * 5), FontId::new(11.0, num()), pal.muted);
-        }
-    }
-    painter.hline(rect.x_range(), ground, Stroke::new(1.5, pal.line));
-    match score {
-        Some(s) => {
-            let v = if reduced_motion() { s as f32 } else { ui.ctx().animate_value_with_time(egui::Id::new(id), s as f32, 1.2) };
-            let x = rect.min.x + w * v / 100.0;
-            painter.hline(rect.min.x..=x, ground, Stroke::new(3.0, score_color(s)));
-            draw_mark_on(painter, pos2(x.clamp(rect.min.x + 14.0, rect.max.x - 22.0), ground - 1.5), 30.0, pal.bg);
-            if (v - s as f32).abs() > 0.3 {
-                ui.ctx().request_repaint();
-            }
-        }
-        None => {
-            let t = ui.input(|i| i.time) as f32;
-            let seg = w * 0.2;
-            let ph = if reduced_motion() { 0.5 } else { ease_in_out((t * 0.5).fract()) };
-            let x0 = (rect.min.x - seg + (w + seg) * ph).max(rect.min.x);
-            let x1 = (rect.min.x + (w + seg) * ph).min(rect.max.x);
-            if x1 > x0 {
-                painter.hline(x0..=x1, ground, Stroke::new(3.0, pal.accent));
-            }
-            ui.ctx().request_repaint();
-        }
-    }
-}
-
-/// Petite barre d'usage (RAM, disque) : sert l'information, pas la décoration.
+/// Barre d'usage (mémoire, disque) : piste en creux, remplissage animé.
 pub fn usage_bar(ui: &mut Ui, frac: f32, color: Color32, id: egui::Id) {
-    let w = ui.available_width().min(180.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(w, 4.0), Sense::hover());
-    let f = ui.ctx().animate_value_with_time(id, frac.clamp(0.0, 1.0), 0.9);
-    ui.painter().rect_filled(rect, CornerRadius::same(2), p().sunk);
-    ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(w * f, 4.0)), CornerRadius::same(2), color);
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 6.0), Sense::hover());
+    let f = ui.ctx().animate_value_with_time(id, frac.clamp(0.0, 1.0), 0.6);
+    ui.painter().rect_filled(rect, CornerRadius::same(3), p().sunk);
+    if f > 0.0 {
+        ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2((w * f).max(6.0), 6.0)), CornerRadius::same(3), color);
+    }
 }
 
-/// Icône de fenêtre/barre des tâches : la marque sable sur carré terre (comme brand/optimole-app-icon.svg).
+/// Courbe des 60 dernières secondes (mesure réelle, pas de décor) : aire teintée + trait.
+pub fn history_chart(ui: &mut Ui, values: &[f32], max: f32, color: Color32, height: f32) {
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(w, height), Sense::hover());
+    let painter = ui.painter_at(rect);
+    let n = super::live::HISTORY;
+    if values.len() < 2 {
+        painter.hline(rect.x_range(), rect.max.y - 0.5, Stroke::new(1.0, p().line));
+        return;
+    }
+    let max = max.max(1e-6);
+    let step = w / (n - 1) as f32;
+    let x0 = rect.max.x - step * (values.len() - 1) as f32;
+    let pts: Vec<Pos2> = values
+        .iter()
+        .enumerate()
+        .map(|(i, v)| pos2(x0 + step * i as f32, rect.max.y - 1.0 - (v / max).clamp(0.0, 1.0) * (height - 3.0)))
+        .collect();
+    // aire : bandes verticales (formes convexes), puis le trait
+    let fill = alpha(color, if is_dark() { 0.16 } else { 0.12 });
+    for wdw in pts.windows(2) {
+        let quad = vec![wdw[0], wdw[1], pos2(wdw[1].x, rect.max.y), pos2(wdw[0].x, rect.max.y)];
+        painter.add(Shape::convex_polygon(quad, fill, Stroke::NONE));
+    }
+    painter.add(Shape::line(pts, Stroke::new(1.5, color)));
+    painter.hline(rect.x_range(), rect.max.y - 0.5, Stroke::new(1.0, p().line));
+}
+
+/// Icône de fenêtre et de barre des tâches : la marque claire sur tuile émeraude
+/// (version simplifiée pour les petites tailles, comme brand/optimole-app-icon-small.svg).
 pub fn window_icon() -> egui::IconData {
     let n = 64u32;
     let ss = 4; // sur-échantillonnage pour l'anticrénelage
     let mut rgba = vec![0u8; (n * n * 4) as usize];
     let k = 256.0 / n as f32;
-    let inside_mark = |x: f32, y: f32| -> u8 {
-        // coordonnées dans le carré 256 de l'icône → repère de la marque (translate 34,40 ; échelle 0,72)
-        let mx = (x - 34.0) / 0.72 - 4.0;
-        let my = (y - 40.0) / 0.72 + 12.0;
-        let (cx, cy, r) = (108.0f32, 140.0f32, 88.0f32);
-        if ((mx - 235.0).powi(2) + (my - 88.0).powi(2)).sqrt() <= 15.0 {
-            return 2; // nez
+    // dôme de la coupe « petites tailles » : M16 200 C16 120 64 60 128 60 (et symétrique)
+    let left: Vec<Pos2> = (0..=64).map(|i| cubic(pos2(16.0, 200.0), pos2(16.0, 120.0), pos2(64.0, 60.0), pos2(128.0, 60.0), i as f32 / 64.0)).collect();
+    let x_left = |y: f32| -> Option<f32> {
+        if !(60.0..=200.0).contains(&y) {
+            return None;
         }
-        let d = ((mx - cx).powi(2) + (my - cy).powi(2)).sqrt();
-        if d <= 24.0 {
-            return 0; // œil du O
+        left.windows(2).find(|w| (w[0].y >= y && w[1].y <= y) || (w[0].y <= y && w[1].y >= y)).map(|w| {
+            let t = if (w[1].y - w[0].y).abs() < 1e-4 { 0.0 } else { (y - w[0].y) / (w[1].y - w[0].y) };
+            w[0].x + (w[1].x - w[0].x) * t
+        })
+    };
+    // 0 = tuile, 1 = dôme (papier), 2 = museau (encre)
+    let paint = |mx: f32, my: f32| -> u8 {
+        if ((mx - 128.0).powi(2) + (my - 178.0).powi(2)).sqrt() <= 22.0 {
+            return 2;
         }
-        let in_circle = d <= r;
-        // triangle museau : pointe (220,96), tangentes (146,60.6) et (189.8,172.4), centre
-        let tri = |ax: f32, ay: f32, bx: f32, by: f32, cx2: f32, cy2: f32| {
-            let s1 = (bx - ax) * (my - ay) - (by - ay) * (mx - ax);
-            let s2 = (cx2 - bx) * (my - by) - (cy2 - by) * (mx - bx);
-            let s3 = (ax - cx2) * (my - cy2) - (ay - cy2) * (mx - cx2);
-            (s1 >= 0.0 && s2 >= 0.0 && s3 >= 0.0) || (s1 <= 0.0 && s2 <= 0.0 && s3 <= 0.0)
-        };
-        if in_circle || tri(220.0, 96.0, 146.0, 60.6, cx, cy) || tri(220.0, 96.0, 189.8, 172.4, cx, cy) {
-            1
-        } else {
-            0
+        let in_tunnel = (80.0..=176.0).contains(&mx) && (162.0..=200.0).contains(&my) || ((mx - 128.0).powi(2) + (my - 162.0).powi(2)).sqrt() <= 48.0 && my <= 162.0;
+        if in_tunnel {
+            return 0;
+        }
+        match x_left(my) {
+            Some(xl) if mx >= xl && mx <= 256.0 - xl => 1,
+            _ => 0,
         }
     };
+    let (scale, off_x, off_y) = (0.74f32, 33.3f32, 29.3f32);
     for y in 0..n {
         for x in 0..n {
             let (mut acc, mut cov) = ([0f32; 3], 0f32);
@@ -626,17 +688,17 @@ pub fn window_icon() -> egui::IconData {
                 for sx in 0..ss {
                     let fx = (x as f32 + (sx as f32 + 0.5) / ss as f32) * k;
                     let fy = (y as f32 + (sy as f32 + 0.5) / ss as f32) * k;
-                    // carré arrondi (rayon 58)
+                    // tuile arrondie (rayon 58)
                     let qx = (fx - fx.clamp(58.0, 198.0)).abs();
                     let qy = (fy - fy.clamp(58.0, 198.0)).abs();
                     if (qx * qx + qy * qy).sqrt() > 58.0 {
                         continue;
                     }
                     cov += 1.0;
-                    let col = match inside_mark(fx, fy) {
-                        1 => c(0xF2EDE4),
-                        2 => c(0xD47C55),
-                        _ => c(0x231F1A),
+                    let col = match paint((fx - off_x) / scale, (fy - off_y) / scale) {
+                        1 => c(0xF4F6F3),
+                        2 => c(0x131815),
+                        _ => c(0x0B7F57),
                     };
                     acc[0] += col.r() as f32;
                     acc[1] += col.g() as f32;
