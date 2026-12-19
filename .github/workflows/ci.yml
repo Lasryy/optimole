@@ -1,31 +1,52 @@
 name: CI
 
+# Vérifie chaque poussée sur main et chaque pull request, en profil debug (bien plus rapide que la release
+# optimisée). Les changements de documentation, de marque ou de captures ne lancent rien.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "brand/**"
+      - "tools/**"
+      - "**.md"
+      - ".impeccable.md"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "brand/**"
+      - "tools/**"
+      - "**.md"
+      - ".impeccable.md"
+      - "LICENSE"
 
+# Une nouvelle poussée annule la vérification en cours sur la même branche.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  build:
-    name: Build and test (Windows)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
+env:
+  CARGO_TERM_COLOR: always
+  # pas d'infos de débogage : compilation plus rapide et cache plus léger
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
-      # Lit rust-toolchain.toml (Rust 1.92) ; met le cache cargo en place.
+jobs:
+  check:
+    name: Lint and test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      # Lit rust-toolchain.toml (Rust 1.92), met en cache ~/.cargo et target/ entre les exécutions,
+      # et traite les avertissements comme des erreurs.
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: clippy
 
-      - name: Build
-        run: cargo build --release --locked
+      - name: Clippy
+        run: cargo clippy --locked --all-targets
 
       - name: Tests (engine, safety guards, translations)
-        run: cargo test --release --locked
-
-      - name: Clippy
-        run: cargo clippy --release --locked --all-targets
+        run: cargo test --locked

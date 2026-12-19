@@ -1,6 +1,7 @@
 name: Release
 
-# Pousser un tag « v1.2.0 » compile, teste et publie la release avec les exe (gratuit sur un dépôt public).
+# Pousser un tag « v1.3.0 » compile la version optimisée et publie la release avec les exe.
+# Les tests ont déjà tourné dans la CI sur main : ils ne sont pas refaits ici.
 on:
   push:
     tags: ["v*"]
@@ -11,8 +12,9 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
 
@@ -24,9 +26,6 @@ jobs:
 
       - name: Build
         run: cargo build --release --locked
-
-      - name: Tests
-        run: cargo test --release --locked
 
       - name: Collect binaries
         shell: pwsh
