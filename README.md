@@ -194,7 +194,7 @@ src/
   i18n.rs        languages
   gui/           the app (egui): pages, guide, design system in gui/w.rs
   cli.rs         the command line
-brand/           logo (SVG), icon (ICO), lockups
+brand/           logo « Taupinière » (SVG), app icon, ICO, lockups
 locales/         translations
 docs/            banner and screenshots
 ```
@@ -202,7 +202,7 @@ docs/            banner and screenshots
 ## Credits
 
 - Cleaning targets inspired by [Mole](https://github.com/tw93/Mole) by tw93 (no code reused).
-- Type: Bahnschrift and Segoe UI, loaded from your Windows installation (not bundled).
+- Type and icons: Segoe UI Variable and Segoe Fluent Icons, loaded from your Windows installation (not bundled).
 - Built with [egui](https://github.com/emilk/egui).
 
 ## License
