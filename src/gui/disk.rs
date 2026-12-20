@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::w::*;
 use super::{App, Job, Page};
-use optimole::diskmap::{self, Map, Where};
+use optimole::diskmap::{self, Map, Verdict, Where};
 use optimole::i18n::{tr, trf};
 use optimole::sys;
 use optimole::ui::fmt_bytes;
@@ -111,7 +111,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
     let since = app.page_since;
 
     if let Some(map) = app.disk.map.clone() {
-        big_files_side(ui, &map);
+        if big_files_side(ui, &map) {
+            app.toast(
+                tr("Fichier système : OptiMole ne l'ouvre pas, pour éviter une suppression par erreur.", "System file: OptiMole won't open it, to avoid deleting it by mistake."),
+                p().warn,
+                now,
+            );
+        }
     }
 
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -257,8 +263,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                                 ui.set_width(ui.available_width() - 150.0);
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new(&node.name).size(14.5).color(pal.text));
-                                    if diskmap::is_system(&path) {
-                                        tag(ui, tr("Système · ne pas supprimer", "System · don't delete"), pal.warn);
+                                    let (v, _) = diskmap::verdict(&path);
+                                    if v != Verdict::Yours {
+                                        let (_, label, col) = verdict_style(v);
+                                        tag(ui, label, col);
                                     }
                                 });
                                 if let Some((h, _)) = hint {
@@ -340,8 +348,34 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
     });
 }
 
-fn big_files_side(ui: &mut egui::Ui, map: &Map) {
+/// Pastille de verdict : icône, mot clair, couleur.
+fn verdict_style(v: Verdict) -> (char, &'static str, egui::Color32) {
     let pal = p();
+    match v {
+        Verdict::System => (I_LOCK, tr("Ne pas supprimer", "Do not delete"), pal.bad),
+        Verdict::AppData => (I_WARN, tr("Données d'appli", "App data"), pal.warn),
+        Verdict::Cache => (I_OK, tr("Cache, supprimable", "Cache, safe to clear"), pal.good),
+        Verdict::Yours => (I_INFO, tr("Vos fichiers", "Your files"), pal.muted),
+    }
+}
+
+/// Ligne « icône + verdict » puis l'explication en clair.
+fn verdict_block(ui: &mut egui::Ui, path: &Path) {
+    let (v, why) = diskmap::verdict(path);
+    let (ic, label, col) = verdict_style(v);
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        icon(ui, ic, 12.5, col);
+        ui.label(RichText::new(label).font(FontId::new(12.5, semibold())).color(col));
+    });
+    ui.add(egui::Label::new(RichText::new(why).size(12.0).color(p().muted)).wrap());
+}
+
+/// Liste des plus gros fichiers. Renvoie true si l'on a cliqué un fichier système (non ouvert).
+fn big_files_side(ui: &mut egui::Ui, map: &Map) -> bool {
+    let pal = p();
+    let mut blocked = false;
     egui::Panel::right("disk_side")
         .exact_size(300.0)
         .resizable(false)
@@ -366,32 +400,36 @@ fn big_files_side(ui: &mut egui::Ui, map: &Map) {
                                     ui.add(egui::Label::new(RichText::new(short).size(13.5).color(pal.text)).truncate());
                                     let p: String = if parent.chars().count() > 30 { format!("…{}", parent.chars().rev().take(29).collect::<Vec<_>>().into_iter().rev().collect::<String>()) } else { parent.clone() };
                                     ui.add(egui::Label::new(RichText::new(p).size(11.5).color(pal.muted)).truncate());
-                                    // fichier du système : averti tout de suite, pas seulement au survol
-                                    if diskmap::is_system(path) {
-                                        ui.add_space(3.0);
-                                        tag(ui, tr("Système · ne pas supprimer", "System · don't delete"), pal.warn);
-                                    }
                                 });
                                 ui.with_layout(Layout::right_to_left(egui::Align::Min), |ui| {
-                                    ui.label(RichText::new(fmt_bytes(*size)).font(FontId::new(13.5, num())).color(if k < 3 { pal.brand } else { pal.text }));
+                                    ui.label(RichText::new(fmt_bytes(*size)).font(FontId::new(13.5, num())).color(pal.text));
                                 });
                             })
                             .response;
+                        // ce qu'on peut en faire, dit clairement (pas seulement au survol)
+                        verdict_block(ui, path);
                         ui.add_space(6.0);
                         r
                     });
-                    let click = ui.interact(r.rect, egui::Id::new(("bigfile", k)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-                    let tip = match diskmap::hint(path) {
-                        Some((h, _)) => format!("{}\n{h}", path.display()),
-                        None => path.display().to_string(),
-                    };
-                    if click.on_hover_text(tip).clicked() {
-                        open_in_explorer(path, true);
+                    let system = diskmap::verdict(path).0 == Verdict::System;
+                    let click = ui.interact(r.rect, egui::Id::new(("bigfile", k)), Sense::click());
+                    let click = if system { click } else { click.on_hover_cursor(egui::CursorIcon::PointingHand) };
+                    if click.on_hover_text(path.display().to_string()).clicked() {
+                        // un fichier système n'est jamais ouvert dans l'Explorateur
+                        if system {
+                            blocked = true;
+                        } else {
+                            open_in_explorer(path, true);
+                        }
                     }
-                    ui.painter().hline(r.rect.x_range(), r.rect.max.y + 1.0, Stroke::new(1.0, pal.line));
+                    // séparateur sous tout l'élément (verdict compris)
+                    let y = ui.cursor().min.y + 4.0;
+                    ui.painter().hline(r.rect.x_range(), y, Stroke::new(1.0, pal.line));
+                    ui.add_space(10.0);
                 }
                 ui.add_space(10.0);
                 ui.add(egui::Label::new(RichText::new(tr("Cliquez pour l'afficher dans l'Explorateur.", "Click to show it in File Explorer.")).size(12.0).color(pal.muted)).wrap());
             });
         });
+    blocked
 }

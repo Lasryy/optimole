@@ -558,3 +558,18 @@ this user	este usuário
 user agent	agente do usuário
 System · don't delete	Sistema · não excluir
 System folder or file: don't delete anything here yourself	Pasta ou arquivo do sistema: não exclua nada aqui por conta própria
+App data	Dados de app
+Belongs to an app (settings, data, saves): remove it from that app, never by hand.	Pertence a um app (ajustes, dados, saves): exclua pelo próprio app, nunca à mão.
+Cache, safe to clear	Cache, pode apagar
+Cache: it rebuilds itself if deleted. The safest way: use Cleaning.	Cache: se recria sozinho se for apagado. O mais seguro: usar a Limpeza.
+Do not delete	Não apagar
+Game save: deleting it erases your progress.	Save de jogo: apagá-lo apaga seu progresso.
+Hibernation file, locked by Windows. To get this space back: Tuning › Turn off hibernation.	Arquivo de hibernação, bloqueado pelo Windows. Para recuperar o espaço: Otimização › Desativar a hibernação.
+One of your files: up to you whether you still need it.	Um dos seus arquivos: você decide se ainda precisa dele.
+Photos library: don't touch anything inside, manage your photos from the Photos app.	Fototeca: não mexa em nada dentro, gerencie suas fotos pelo app Fotos.
+System file: OptiMole won't open it, to avoid deleting it by mistake.	Arquivo do sistema: o OptiMole não o abre, para evitar apagá-lo por engano.
+Virtual disk or app data: remove it from that app, never by hand, or everything inside is lost.	Disco virtual ou dados de um app: remova pelo próprio app, nunca à mão, ou todo o conteúdo se perde.
+Windows needs it: deleting it can stop the PC from starting or break programs.	O Windows precisa dele: apagá-lo pode impedir o PC de iniciar ou quebrar programas.
+Windows restore points: manage them in “System Protection”.	Pontos de restauração do Windows: gerencie em «Proteção do Sistema».
+Windows virtual memory: without it, apps crash when memory runs out.	Memória virtual do Windows: sem ela, os apps travam quando a memória acaba.
+Your files	Seus arquivos

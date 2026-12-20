@@ -558,3 +558,18 @@ this user	este usuario
 user agent	agente del usuario
 System · don't delete	Sistema · no borrar
 System folder or file: don't delete anything here yourself	Carpeta o archivo del sistema: no borres nada aquí tú mismo
+App data	Datos de app
+Belongs to an app (settings, data, saves): remove it from that app, never by hand.	Pertenece a una app (ajustes, datos, partidas): bórralo desde esa app, nunca a mano.
+Cache, safe to clear	Caché, se puede borrar
+Cache: it rebuilds itself if deleted. The safest way: use Cleaning.	Caché: se vuelve a crear sola si se borra. Lo más seguro: usar Limpieza.
+Do not delete	No borrar
+Game save: deleting it erases your progress.	Partida guardada: borrarla elimina tu progreso.
+Hibernation file, locked by Windows. To get this space back: Tuning › Turn off hibernation.	Archivo de hibernación, bloqueado por Windows. Para recuperar este espacio: Optimización › Desactivar la hibernación.
+One of your files: up to you whether you still need it.	Uno de tus archivos: tú decides si aún lo necesitas.
+Photos library: don't touch anything inside, manage your photos from the Photos app.	Fototeca: no toques nada dentro, gestiona tus fotos desde la app Fotos.
+System file: OptiMole won't open it, to avoid deleting it by mistake.	Archivo del sistema: OptiMole no lo abre, para evitar borrarlo por error.
+Virtual disk or app data: remove it from that app, never by hand, or everything inside is lost.	Disco virtual o datos de una app: bórralo desde esa app, nunca a mano, o se pierde todo su contenido.
+Windows needs it: deleting it can stop the PC from starting or break programs.	Windows lo necesita: borrarlo puede impedir que el PC arranque o romper programas.
+Windows restore points: manage them in “System Protection”.	Puntos de restauración de Windows: gestiónalos en «Protección del sistema».
+Windows virtual memory: without it, apps crash when memory runs out.	Memoria virtual de Windows: sin ella, las apps se cierran cuando falta memoria.
+Your files	Tus archivos

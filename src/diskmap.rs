@@ -323,6 +323,71 @@ pub fn is_system(path: &Path) -> bool {
     roots.iter().any(|r| crate::safety::under(&n, r))
 }
 
+/// Ce qu'on peut faire d'un gros élément, dit simplement à l'utilisateur.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Verdict {
+    /// Le système en a besoin : jamais à la main.
+    System,
+    /// Appartient à une appli (réglages, sauvegardes, machines virtuelles) : à gérer depuis l'appli.
+    AppData,
+    /// Cache : se recrée tout seul, supprimable (le plus sûr : Nettoyage).
+    Cache,
+    /// Un fichier de l'utilisateur : à lui de voir.
+    Yours,
+}
+
+fn segs(path: &Path) -> Vec<String> {
+    crate::safety::norm(path).split('\\').map(String::from).collect()
+}
+
+/// Verdict et explication pour un gros fichier ou dossier.
+pub fn verdict(path: &Path) -> (Verdict, &'static str) {
+    let s = segs(path);
+    let has = |names: &[&str]| s.iter().any(|x| names.contains(&x.as_str()));
+    let name = s.last().cloned().unwrap_or_default();
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    // 1. le système
+    let photos = s.iter().any(|x| x.ends_with(".photoslibrary"));
+    if photos {
+        return (Verdict::System, tr("Photothèque : ne touchez à rien dedans, gérez vos photos depuis l'app Photos.", "Photos library: don't touch anything inside, manage your photos from the Photos app."));
+    }
+    if is_system(path) || has(&["system volume information", "recovery", "$winreagent", "$windows.~bt", "$windows.~ws"]) {
+        let why = match name.as_str() {
+            "hiberfil.sys" => tr("Fichier de veille prolongée, verrouillé par Windows. Pour récupérer cette place : Optimisation › Désactiver la mise en veille prolongée.", "Hibernation file, locked by Windows. To get this space back: Tuning › Turn off hibernation."),
+            "pagefile.sys" | "swapfile.sys" => tr("Mémoire virtuelle de Windows : sans elle, les applis plantent quand la mémoire est pleine.", "Windows virtual memory: without it, apps crash when memory runs out."),
+            "system volume information" => tr("Points de restauration de Windows : gérez-les dans « Protection du système ».", "Windows restore points: manage them in “System Protection”."),
+            _ => tr("Windows en a besoin : le supprimer peut empêcher le PC de démarrer ou casser des programmes.", "Windows needs it: deleting it can stop the PC from starting or break programs."),
+        };
+        return (Verdict::System, why);
+    }
+    // 2. sauvegardes de jeux et données d'applis
+    if has(&["saves", "saved games", "savegames", "saved"]) || ext == "sav" {
+        return (Verdict::AppData, tr("Sauvegarde de jeu : la supprimer efface votre progression.", "Game save: deleting it erases your progress."));
+    }
+    // 3. caches (se recréent)
+    let cache = has(&["cache", "caches", "code cache", "gpucache", "shadercache", "dxcache", "glcache", "nv_cache", "shaders", "htmlcache", "dstorage", "deriveddata", "inetcache"])
+        || (has(&["temp"]) && has(&["appdata", "windows"]));
+    if cache {
+        return (Verdict::Cache, tr("Cache : se recrée tout seul si on le supprime. Le plus sûr : passer par Nettoyage.", "Cache: it rebuilds itself if deleted. The safest way: use Cleaning."));
+    }
+    // 4. disques virtuels, modèles d'IA, dossiers d'applis
+    if matches!(ext.as_str(), "vhdx" | "vhd" | "qcow2" | "vmdk" | "vdi" | "raw") || has(&[".android", "docker", ".ollama", "wsl", "packages"]) {
+        if let Some((h, _)) = hint(path) {
+            return (Verdict::AppData, h);
+        }
+        return (Verdict::AppData, tr("Disque virtuel ou données d'une appli : supprimez-le depuis cette appli, jamais à la main, sinon tout son contenu est perdu.", "Virtual disk or app data: remove it from that app, never by hand, or everything inside is lost."));
+    }
+    let in_app_data = has(&["appdata"]) || (cfg!(target_os = "macos") && s.windows(2).any(|w| w[1] == "library" && !w[0].is_empty()) && !has(&["caches"]));
+    if in_app_data || matches!(ext.as_str(), "sqlite" | "db" | "ldb") {
+        return (Verdict::AppData, tr("Appartient à une appli (réglages, données, sauvegardes) : supprimez-le depuis cette appli, jamais à la main.", "Belongs to an app (settings, data, saves): remove it from that app, never by hand."));
+    }
+    // 5. le reste : vos fichiers
+    if let Some((h, _)) = hint(path) {
+        return (Verdict::Yours, h);
+    }
+    (Verdict::Yours, tr("Un de vos fichiers : à vous de voir si vous en avez encore besoin.", "One of your files: up to you whether you still need it."))
+}
+
 /// Explication pour un gros dossier ou fichier connu (nom ou chemin).
 pub fn hint(path: &Path) -> Option<(&'static str, Where)> {
     let name = path.file_name()?.to_string_lossy().to_lowercase();
@@ -440,5 +505,35 @@ mod tests {
         assert_eq!(map.nodes[0].files, fresh.nodes[0].files);
         assert_eq!(map.nodes[map.find(&root.join("a/b")).unwrap()].size, 1500);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn verdicts_on_real_cases() {
+        let v = |p: &str| verdict(Path::new(p)).0;
+        assert_eq!(v(r"C:\hiberfil.sys"), Verdict::System);
+        assert_eq!(v(r"C:\pagefile.sys"), Verdict::System);
+        assert_eq!(v(r"C:\Windows\Installer\abc.msi"), Verdict::System);
+        assert_eq!(v(r"C:\System Volume Information\x"), Verdict::System);
+        assert_eq!(v(r"C:\Users\x\AppData\Local\Longshot\shaders\spirv.pack"), Verdict::Cache);
+        assert_eq!(v(r"C:\Users\x\AppData\Local\pp.skuza.vodka\cache\dstorage\data.bin"), Verdict::Cache);
+        assert_eq!(v(r"C:\Users\x\AppData\Roaming\.minecraft\saves\Eden Eternal (1)\data\DistantHorizons.sqlite"), Verdict::AppData);
+        assert_eq!(v(r"C:\Users\x\AppData\Local\Docker\wsl\disk\docker_data.vhdx"), Verdict::AppData);
+        assert_eq!(v(r"C:\Users\x\.android\avd\Medium_Phone.avd\userdata-qemu.img.qcow2"), Verdict::AppData);
+        assert_eq!(v(r"C:\tmp\0001-0456.mov"), Verdict::Yours);
+        assert_eq!(v(r"D:\Videos\film.mkv"), Verdict::Yours);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn verdicts_on_real_cases() {
+        let v = |p: &str| verdict(Path::new(p)).0;
+        assert_eq!(v("/System/Library/Kernels/kernel"), Verdict::System);
+        assert_eq!(v("/private/var/vm/sleepimage"), Verdict::System);
+        assert_eq!(v("/Users/x/Pictures/Photos Library.photoslibrary/originals/a.heic"), Verdict::System);
+        assert_eq!(v("/Users/x/Library/Caches/com.spotify.client/Data/f"), Verdict::Cache);
+        assert_eq!(v("/Users/x/Library/Application Support/minecraft/saves/w/region.mca"), Verdict::AppData);
+        assert_eq!(v("/Users/x/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"), Verdict::AppData);
+        assert_eq!(v("/Users/x/Movies/clip.mov"), Verdict::Yours);
     }
 }

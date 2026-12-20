@@ -558,3 +558,18 @@ this user	dieser Benutzer
 user agent	Benutzer-Agent
 System · don't delete	System · nicht löschen
 System folder or file: don't delete anything here yourself	Systemordner oder -datei: lösche hier nichts selbst
+App data	App-Daten
+Belongs to an app (settings, data, saves): remove it from that app, never by hand.	Gehört zu einer App (Einstellungen, Daten, Spielstände): lösche es in dieser App, nie von Hand.
+Cache, safe to clear	Cache, kann gelöscht werden
+Cache: it rebuilds itself if deleted. The safest way: use Cleaning.	Cache: wird nach dem Löschen neu erstellt. Am sichersten: Bereinigung verwenden.
+Do not delete	Nicht löschen
+Game save: deleting it erases your progress.	Spielstand: Löschen vernichtet deinen Fortschritt.
+Hibernation file, locked by Windows. To get this space back: Tuning › Turn off hibernation.	Ruhezustandsdatei, von Windows gesperrt. Um den Platz zurückzubekommen: Optimierung › Ruhezustand deaktivieren.
+One of your files: up to you whether you still need it.	Eine deiner Dateien: du entscheidest, ob du sie noch brauchst.
+Photos library: don't touch anything inside, manage your photos from the Photos app.	Fotomediathek: nichts darin anfassen, verwalte deine Fotos in der App „Fotos“.
+System file: OptiMole won't open it, to avoid deleting it by mistake.	Systemdatei: OptiMole öffnet sie nicht, damit sie nicht versehentlich gelöscht wird.
+Virtual disk or app data: remove it from that app, never by hand, or everything inside is lost.	Virtuelle Festplatte oder App-Daten: in dieser App entfernen, nie von Hand, sonst ist der ganze Inhalt verloren.
+Windows needs it: deleting it can stop the PC from starting or break programs.	Windows braucht es: Löschen kann den Start des PCs verhindern oder Programme beschädigen.
+Windows restore points: manage them in “System Protection”.	Windows-Wiederherstellungspunkte: in „Computerschutz“ verwalten.
+Windows virtual memory: without it, apps crash when memory runs out.	Virtueller Arbeitsspeicher von Windows: ohne ihn stürzen Apps ab, wenn der Speicher voll ist.
+Your files	Deine Dateien

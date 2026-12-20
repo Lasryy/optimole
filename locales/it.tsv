@@ -558,3 +558,18 @@ this user	questo utente
 user agent	agente dell'utente
 System · don't delete	Sistema · non eliminare
 System folder or file: don't delete anything here yourself	Cartella o file di sistema: non eliminare nulla qui da solo
+App data	Dati dell'app
+Belongs to an app (settings, data, saves): remove it from that app, never by hand.	Appartiene a un'app (impostazioni, dati, salvataggi): eliminalo da quell'app, mai a mano.
+Cache, safe to clear	Cache, si può eliminare
+Cache: it rebuilds itself if deleted. The safest way: use Cleaning.	Cache: si ricrea da sola se eliminata. La via più sicura: usare Pulizia.
+Do not delete	Non eliminare
+Game save: deleting it erases your progress.	Salvataggio di gioco: eliminarlo cancella i tuoi progressi.
+Hibernation file, locked by Windows. To get this space back: Tuning › Turn off hibernation.	File di ibernazione, bloccato da Windows. Per recuperare lo spazio: Ottimizzazione › Disattiva l'ibernazione.
+One of your files: up to you whether you still need it.	Uno dei tuoi file: decidi tu se ti serve ancora.
+Photos library: don't touch anything inside, manage your photos from the Photos app.	Libreria foto: non toccare nulla al suo interno, gestisci le foto dall'app Foto.
+System file: OptiMole won't open it, to avoid deleting it by mistake.	File di sistema: OptiMole non lo apre, per evitare di eliminarlo per errore.
+Virtual disk or app data: remove it from that app, never by hand, or everything inside is lost.	Disco virtuale o dati di un'app: rimuovilo da quell'app, mai a mano, o tutto il contenuto va perso.
+Windows needs it: deleting it can stop the PC from starting or break programs.	Windows ne ha bisogno: eliminarlo può impedire l'avvio del PC o rompere i programmi.
+Windows restore points: manage them in “System Protection”.	Punti di ripristino di Windows: gestiscili in «Protezione sistema».
+Windows virtual memory: without it, apps crash when memory runs out.	Memoria virtuale di Windows: senza, le app si bloccano quando la memoria finisce.
+Your files	I tuoi file
