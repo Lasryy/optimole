@@ -1,6 +1,6 @@
 [package]
 name = "optimole"
-version = "1.5.0"
+version = "1.6.0"
 edition = "2021"
 description = "Nettoyage et optimisation sûrs pour Windows et macOS"
 license = "MIT"
