@@ -573,3 +573,61 @@ Windows needs it: deleting it can stop the PC from starting or break programs.	W
 Windows restore points: manage them in “System Protection”.	Windows-Wiederherstellungspunkte: in „Computerschutz“ verwalten.
 Windows virtual memory: without it, apps crash when memory runs out.	Virtueller Arbeitsspeicher von Windows: ohne ihn stürzen Apps ab, wenn der Speicher voll ist.
 Your files	Deine Dateien
+A backup is running. It finishes by itself.	Eine Sicherung läuft. Sie endet von selbst.
+A game download or update is running. Pause downloads while you play.	Ein Spiel-Download oder -Update läuft. Pausiere Downloads, während du spielst.
+An update is installing. Let it finish, or set active hours so it runs when you're not playing.	Ein Update wird installiert. Lass es fertig laufen oder lege Nutzungszeiten fest, damit es läuft, wenn du nicht spielst.
+Antivirus scan	Virenscan
+Cloud sync	Cloud-Synchronisierung
+Everything is smooth right now	Gerade läuft alles flüssig
+Game launcher	Spiele-Launcher
+Heavy disk activity	Starke Festplattenaktivität
+Highest value	Höchster Wert
+Looking for the culprit…	Suche nach dem Verursacher…
+Memory almost full	Arbeitsspeicher fast voll
+Memory that keeps growing	Speicherverbrauch, der immer weiter wächst
+Memory was almost full, so the system had to slow down. Close some programs or start a game session.	Der Arbeitsspeicher war fast voll, deshalb musste das System bremsen. Schließe Programme oder starte eine Spielsitzung.
+Mostly caused by: {0}	Hauptsächlich verursacht durch: {0}
+No slowdown spotted	Keine Verlangsamung erkannt
+One program hogged the processor. If it keeps happening, close it while you play.	Ein Programm hat den Prozessor belegt. Wenn das öfter passiert, schließe es beim Spielen.
+Over the last 7 days.	In den letzten 7 Tagen.
+Pause apps like this while you play	Apps wie diese beim Spielen pausieren
+Photo analysis	Fotoanalyse
+Photos is analysing your library (faces, objects), mostly at night or on power.	Fotos analysiert deine Mediathek (Gesichter, Objekte), meist nachts oder am Netzteil.
+Processor maxed out	Prozessor ausgelastet
+Recent slowdowns	Letzte Verlangsamungen
+Repeat offenders	Wiederholungstäter
+Search indexing	Suchindizierung
+See why	Warum?
+Since OptiMole opened	Seit OptiMole geöffnet ist
+Slowdown	Verlangsamung
+Slowdowns	Verlangsamungen
+Suspect: {0}	Verdächtig: {0}
+System updates	Systemupdates
+The Mac is too hot	Der Mac ist zu heiß
+The antivirus is scanning the disk. That's normal now and then; a scheduled night scan avoids the hassle.	Der Virenschutz scannt die Festplatte. Das ist ab und zu normal; ein geplanter Scan in der Nacht vermeidet die Störung.
+The chart fills in minute by minute.	Das Diagramm füllt sich Minute für Minute.
+The disk was very busy: everything reading from it had to wait (loading screens, opening apps).	Die Festplatte war stark beschäftigt: Alles, was von ihr liest, musste warten (Ladebildschirme, App-Starts).
+The system is indexing your files for search, often after many new files. It settles down by itself.	Das System indiziert deine Dateien für die Suche, oft nach vielen neuen Dateien. Das legt sich von selbst.
+This program keeps holding more and more memory. Restart it now and then.	Dieses Programm belegt immer mehr Arbeitsspeicher. Starte es ab und zu neu.
+Time Machine backup	Time Machine-Backup
+Today {0}	Heute {0}
+Too many tabs or a heavy website. Close unused tabs or turn on sleeping tabs.	Zu viele Tabs oder eine schwere Website. Schließe ungenutzte Tabs oder aktiviere schlafende Tabs.
+Watching since: {0}	Überwachung seit: {0}
+Web browser	Webbrowser
+What makes your PC lag	Was deinen PC ausbremst
+Whenever the processor, memory or disk max out, the moment and the culprit will show up here.	Sobald Prozessor, Arbeitsspeicher oder Festplatte am Limit sind, erscheinen hier der Zeitpunkt und der Verursacher.
+While OptiMole is open, even minimised, it quietly keeps watch. When the PC struggles, it notes when, why and which program caused it.	Solange OptiMole geöffnet ist, auch minimiert, wacht es still im Hintergrund. Wenn der PC kämpft, notiert es wann, warum und welches Programm schuld war.
+Yesterday {0}	Gestern {0}
+Your files are syncing. A game session pauses syncing while you play.	Deine Dateien werden synchronisiert. Eine Spielsitzung pausiert die Synchronisierung, während du spielst.
+for {0}	für {0}
+iCloud is syncing your files or photos. It settles down once syncing is done.	iCloud synchronisiert deine Dateien oder Fotos. Das legt sich, sobald es fertig ist.
+iCloud sync	iCloud-Synchronisierung
+in 24 h	in 24 h
+macOS slows the processor to cool it down. Keep the vents clear and avoid soft surfaces.	macOS drosselt den Prozessor, um ihn zu kühlen. Halte die Lüftungsschlitze frei und meide weiche Unterlagen.
+over {0}	in {0}
+slowdown in the last 24 h	Verlangsamung in den letzten 24 h
+slowdowns in the last 24 h	Verlangsamungen in den letzten 24 h
+time	Mal
+times	Mal
+{0} in total	{0} insgesamt
+{0} right now	{0} gerade jetzt
