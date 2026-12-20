@@ -16,7 +16,7 @@ pub enum Hit {
     Disk,
 }
 
-fn mem_color() -> Color32 {
+pub(super) fn mem_color() -> Color32 {
     if is_dark() {
         Color32::from_rgb(0x93, 0xA6, 0x9C)
     } else {
@@ -25,7 +25,7 @@ fn mem_color() -> Color32 {
 }
 
 /// Courbe lisse (Catmull-Rom) passant par tous les points.
-fn smooth(pts: &[Pos2]) -> Vec<Pos2> {
+pub(super) fn smooth(pts: &[Pos2]) -> Vec<Pos2> {
     let seg = 6;
     let mut out = Vec::with_capacity(pts.len() * seg + 1);
     for i in 0..pts.len().saturating_sub(1) {
@@ -47,7 +47,7 @@ fn smooth(pts: &[Pos2]) -> Vec<Pos2> {
 }
 
 /// Aire sous la courbe : dégradé vertical qui s'efface vers le bas.
-fn area(painter: &egui::Painter, line: &[Pos2], bottom: f32, color: Color32) {
+pub(super) fn area(painter: &egui::Painter, line: &[Pos2], bottom: f32, color: Color32) {
     let mut mesh = Mesh::default();
     let top = alpha(color, if is_dark() { 0.26 } else { 0.20 });
     let low = alpha(color, 0.0);
@@ -63,7 +63,7 @@ fn area(painter: &egui::Painter, line: &[Pos2], bottom: f32, color: Color32) {
     painter.add(Shape::mesh(mesh));
 }
 
-fn dotted_hline(painter: &egui::Painter, y: f32, x0: f32, x1: f32, color: Color32) {
+pub(super) fn dotted_hline(painter: &egui::Painter, y: f32, x0: f32, x1: f32, color: Color32) {
     let mut x = x0;
     while x < x1 {
         painter.circle_filled(pos2(x, y), 0.75, color);

@@ -10,6 +10,7 @@ mod motion;
 mod oneclick;
 mod pulse;
 mod shots;
+mod slow;
 mod tour;
 mod tune;
 pub mod w;
@@ -95,6 +96,7 @@ pub fn pl(n: usize, one_fr: &'static str, many_fr: &'static str, one_en: &'stati
 pub enum Page {
     Home,
     OneClick,
+    Slow,
     Clean,
     Disk,
     Optimize,
@@ -304,6 +306,7 @@ impl App {
 
         let items = [
             (Page::Home, I_HOME, tr("Vue d'ensemble", "Overview")),
+            (Page::Slow, I_PULSE, tr("Ralentissements", "Slowdowns")),
             (Page::Clean, I_BROOM, tr("Nettoyage", "Cleaning")),
             (Page::Disk, I_DRIVE, tr("Espace disque", "Disk space")),
             (Page::Optimize, I_TUNE, tr("Optimisation", "Tuning")),
@@ -605,7 +608,7 @@ impl App {
         motion::set_pace((focused && !minimized) || self.shots.is_some(), now - self.last_input > 60.0);
         self.poll_jobs(&ctx);
         // le relevé en direct ne redessine que les pages qui l'affichent
-        let measures = matches!(self.page, Page::Home | Page::Disk | Page::Game);
+        let measures = matches!(self.page, Page::Home | Page::Disk | Page::Game | Page::Slow);
         self.live.want(measures && self.tour.is_none(), self.page == Page::Home);
         clean::poll(self, &ctx, now);
         tune::poll(self, &ctx, now);
@@ -616,9 +619,9 @@ impl App {
         shots::step(self, &ctx, now);
         self.apply_titlebar(&ctx);
 
-        // Raccourcis : Ctrl+1 à Ctrl+8 pour les rubriques.
-        let keys = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8];
-        let pages = [Page::Home, Page::Clean, Page::Disk, Page::Optimize, Page::Game, Page::Startup, Page::Repair, Page::Restore];
+        // Raccourcis : Ctrl+1 à Ctrl+9 pour les rubriques.
+        let keys = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9];
+        let pages = [Page::Home, Page::Slow, Page::Clean, Page::Disk, Page::Optimize, Page::Game, Page::Startup, Page::Repair, Page::Restore];
         if self.tour.is_none() {
             for (k, pg) in keys.iter().zip(pages) {
                 if ui.input(|i| i.modifiers.command && i.key_pressed(*k)) {
@@ -691,6 +694,7 @@ impl App {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| match self.page {
                     Page::Home => home::show(self, ui, now),
                     Page::OneClick => oneclick::show(self, ui, now),
+                    Page::Slow => slow::show(self, ui, now),
                     Page::Clean => clean::show(self, ui, now),
                     Page::Disk => disk::show(self, ui, now),
                     Page::Game => game::show(self, ui, now),

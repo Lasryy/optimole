@@ -37,6 +37,7 @@ impl Shots {
                 (Page::Repair, true, "09-repair-dark", Lang::En, None),
                 (Page::Disk, false, "12-disk-space", Lang::En, None),
                 (Page::Game, true, "13-game-session", Lang::En, None),
+                (Page::Slow, false, "14-slowdowns", Lang::En, None),
                 (Page::Home, false, "10-vue-ensemble-fr", Lang::Fr, None),
                 (Page::Clean, true, "11-limpieza-es", Lang::Es, None),
             ],

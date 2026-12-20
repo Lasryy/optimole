@@ -170,9 +170,40 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 return;
             };
             let issues: Vec<_> = d.findings.iter().filter(|f| f.sev != Sev::Ok).cloned().collect();
-            heading(ui, if issues.is_empty() { tr("Rien à signaler", "All clear") } else { tr("Ce qui le ralentit", "What's slowing it down") });
+            // ralentissements repérés par le détective ces dernières 24 h
+            let t = super::live::unix_now();
+            let recent: Vec<_> = m.slow.iter().filter(|e| t - e.end < 86_400 && e.kind != optimole::lagwatch::Kind::Disk).collect();
+            heading(ui, if issues.is_empty() && recent.is_empty() { tr("Rien à signaler", "All clear") } else { tr("Ce qui le ralentit", "What's slowing it down") });
             ui.add_space(8.0);
-            if issues.is_empty() {
+            if !recent.is_empty() {
+                let mut count: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+                for e in &recent {
+                    if let Some(c) = &e.culprit {
+                        *count.entry(c.as_str()).or_default() += 1;
+                    }
+                }
+                let main = count.into_iter().max_by_key(|(c, n)| (*n, std::cmp::Reverse(*c))).map(|(c, _)| c);
+                row_card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let (r, resp) = ui.allocate_exact_size(vec2(28.0, 22.0), Sense::hover());
+                        paint_icon(ui.painter(), r.center(), I_PULSE, 16.0, pal.warn);
+                        resp.on_hover_text(tr("À surveiller", "Worth a look"));
+                        ui.vertical(|ui| {
+                            ui.set_width((ui.available_width() - 130.0).max(200.0));
+                            ui.add(egui::Label::new(strong(super::pl(recent.len(), "ralentissement ces dernières 24 h", "ralentissements ces dernières 24 h", "slowdown in the last 24 h", "slowdowns in the last 24 h"))).wrap());
+                            if let Some(c) = main {
+                                ui.add(egui::Label::new(muted(trf("Surtout à cause de : {0}", "Mostly caused by: {0}", &[&super::slow::culprit_label(c)]))).wrap());
+                            }
+                        });
+                        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                            if secondary(ui, tr("Voir", "See why"), true).clicked() {
+                                app.go(Page::Slow, now);
+                            }
+                        });
+                    });
+                });
+            }
+            if issues.is_empty() && recent.is_empty() {
                 row_card(ui, |ui| {
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(28.0, 22.0), Sense::hover());

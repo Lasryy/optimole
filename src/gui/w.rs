@@ -113,6 +113,7 @@ mod glyphs {
     pub const I_HELP: char = '\u{E897}';
     pub const I_UPDATE: char = '\u{E777}';
     pub const I_CHECK: char = '\u{E73E}';
+    pub const I_PULSE: char = '\u{E9D9}';
 }
 #[cfg(target_os = "macos")]
 mod glyphs {
@@ -133,6 +134,7 @@ mod glyphs {
     pub const I_HELP: char = '\u{E3E8}';
     pub const I_UPDATE: char = '\u{E036}';
     pub const I_CHECK: char = '\u{E182}';
+    pub const I_PULSE: char = '\u{E000}';
 }
 #[allow(unused_imports)]
 pub use glyphs::*;
