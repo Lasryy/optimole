@@ -3,7 +3,8 @@
 use eframe::egui::{self, vec2, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke};
 
 use super::w::*;
-use super::{App, Page};
+use super::motion::rolling_text;
+use super::{pulse, App, Page};
 use optimole::diagnose::{Goto, Sev};
 use optimole::i18n::{tr, trf};
 use optimole::ui::fmt_bytes;
@@ -44,14 +45,15 @@ fn health_card(ui: &mut egui::Ui, score: Option<u32>, width: f32) {
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    let (txt, col) = match score {
+                    match score {
+                        // les chiffres de la note roulent jusqu'à leur valeur
                         Some(s) => {
-                            let v = if reduced_motion() { s as f32 } else { ui.ctx().animate_value_with_time(egui::Id::new("score_num"), s as f32, 1.0) };
-                            (format!("{}", v.round() as u32), score_color(s))
+                            rolling_text(ui, &s.to_string(), FontId::new(38.0, display()), score_color(s), egui::Id::new("score_num"));
                         }
-                        None => ("—".to_string(), pal.faint),
-                    };
-                    ui.label(RichText::new(txt).font(FontId::new(38.0, display())).color(col));
+                        None => {
+                            ui.label(RichText::new("—").font(FontId::new(38.0, display())).color(pal.faint));
+                        }
+                    }
                     ui.vertical(|ui| {
                         ui.add_space(19.0);
                         ui.label(RichText::new("/100").font(FontId::new(14.0, num())).color(pal.muted));
@@ -85,24 +87,6 @@ fn severity(sev: Sev) -> (char, Color32, &'static str) {
         Sev::Warn => (I_WARN, pal.warn, tr("À surveiller", "Worth a look")),
         _ => (I_INFO, pal.muted, tr("Conseil", "Tip")),
     }
-}
-
-/// Colonne de mesure en direct : icône + libellé, valeur, détail, puis courbe ou barre.
-fn live_col(ui: &mut egui::Ui, w: f32, ic: char, label: &str, value: String, sub: String, add: impl FnOnce(&mut egui::Ui)) {
-    let pal = p();
-    ui.vertical(|ui| {
-        ui.set_width(w);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            icon(ui, ic, 13.0, pal.muted);
-            ui.label(RichText::new(label).font(FontId::new(13.0, semibold())).color(pal.muted));
-        });
-        ui.add_space(2.0);
-        ui.label(RichText::new(value).font(FontId::new(24.0, display())).color(pal.text));
-        ui.add(egui::Label::new(RichText::new(sub).size(12.5).color(pal.muted)).truncate());
-        ui.add_space(8.0);
-        add(ui);
-    });
 }
 
 pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
@@ -157,77 +141,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
 
         ui.add_space(30.0);
 
-        // ── Mesures en direct (relevé chaque seconde en arrière-plan)
+        // ── Moniteur en direct : chiffres roulants et courbe des 60 dernières secondes
         stagger(ui, since, 1, |ui| {
-            ui.horizontal(|ui| {
-                heading(ui, tr("En direct", "Live"));
-                // point qui respire doucement : les chiffres bougent vraiment
-                let t = ui.input(|i| i.time) as f32;
-                let a = if reduced_motion() { 1.0 } else { 0.35 + 0.65 * (t * 1.8).sin().abs() };
-                let (r, _) = ui.allocate_exact_size(vec2(10.0, 20.0), Sense::hover());
-                ui.painter().circle_filled(r.center(), 3.5, alpha(pal.good, a));
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-            });
-            ui.add_space(8.0);
-            panel(ui, |ui| {
-                let gap = 33.0;
-                let col_w = ((ui.available_width() - 3.0 * gap) / 4.0).max(120.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    let sep = |ui: &mut egui::Ui| {
-                        let r = ui.available_rect_before_wrap();
-                        let (s, _) = ui.allocate_exact_size(vec2(gap, 96.0), Sense::hover());
-                        ui.painter().vline(s.center().x, r.top()..=r.top() + 96.0, Stroke::new(1.0, pal.line));
-                    };
-                    let cpu_c = if m.cpu > 85.0 { pal.bad } else if m.cpu > 60.0 { pal.warn } else { pal.accent };
-                    let cpu_hist: Vec<f32> = m.cpu_hist.iter().copied().collect();
-                    live_col(ui, col_w, I_CHIP, tr("Processeur", "Processor"), format!("{:.0} %", m.cpu), trf("{0} threads", "{0} threads", &[&m.threads]), |ui| {
-                        history_chart(ui, &cpu_hist, 100.0, cpu_c, 30.0)
-                    });
-                    sep(ui);
-                    let ram = m.ram_frac();
-                    let ram_c = if ram > 0.88 { pal.bad } else if ram > 0.75 { pal.warn } else { pal.accent };
-                    let ram_hist: Vec<f32> = m.ram_hist.iter().copied().collect();
-                    live_col(
-                        ui,
-                        col_w,
-                        I_MEMORY,
-                        tr("Mémoire", "Memory"),
-                        format!("{:.0} %", ram * 100.0),
-                        trf("{0} sur {1}", "{0} of {1}", &[&fmt_bytes(m.ram_used), &fmt_bytes(m.ram_total)]),
-                        |ui| history_chart(ui, &ram_hist, 1.0, ram_c, 30.0),
-                    );
-                    sep(ui);
-                    if let Some(d) = m.drives.first().cloned() {
-                        let used = d.used_frac();
-                        let c = if used > 0.9 { pal.bad } else if used > 0.8 { pal.warn } else { pal.accent };
-                        let others: Vec<String> = m.drives.iter().skip(1).map(|o| format!("{} {}", o.letter, fmt_bytes(o.free))).collect();
-                        let sub = if others.is_empty() {
-                            trf("libres sur {0}", "free of {0}", &[&fmt_bytes(d.total)])
-                        } else {
-                            format!("{} · {}", trf("libres sur {0}", "free of {0}", &[&fmt_bytes(d.total)]), others.join(" · "))
-                        };
-                        let io = format!("↓ {}/s  ↑ {}/s", fmt_bytes(d.read), fmt_bytes(d.write));
-                        live_col(ui, col_w, I_DRIVE, &trf("Disque {0}", "Drive {0}", &[&d.letter]), fmt_bytes(d.free), sub, |ui| {
-                            usage_bar(ui, used, c, egui::Id::new("b_disk"));
-                            ui.add_space(6.0);
-                            ui.label(RichText::new(io).font(FontId::new(12.0, num())).color(pal.muted));
-                        });
-                        sep(ui);
-                    }
-                    let net_hist: Vec<f32> = m.net_hist.iter().map(|v| *v as f32).collect();
-                    let net_max = net_hist.iter().copied().fold(64.0 * 1024.0, f32::max);
-                    live_col(
-                        ui,
-                        col_w,
-                        I_NET,
-                        tr("Réseau", "Network"),
-                        format!("{}/s", fmt_bytes(m.down)),
-                        trf("réception · envoi {0}/s", "download · upload {0}/s", &[&fmt_bytes(m.up)]),
-                        |ui| history_chart(ui, &net_hist, net_max, pal.accent, 30.0),
-                    );
-                });
-            });
+            // instant d'arrivée du dernier relevé : la courbe défile en continu entre deux relevés
+            let key = egui::Id::new("live-seq");
+            let (seq0, t0) = ui.ctx().data(|d| d.get_temp::<(u64, f64)>(key)).unwrap_or((u64::MAX, now));
+            let sample_time = if m.seq != seq0 {
+                ui.ctx().data_mut(|d| d.insert_temp(key, (m.seq, now)));
+                now
+            } else {
+                t0
+            };
+            match pulse::show(ui, &m, sample_time, since) {
+                Some(pulse::Hit::Game) => app.go(Page::Game, now),
+                Some(pulse::Hit::Disk) => app.go(Page::Disk, now),
+                None => {}
+            }
         });
 
         ui.add_space(30.0);
@@ -310,14 +239,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                         }
                         let w = ui.available_width() - 180.0;
                         let (rect, _) = ui.allocate_exact_size(vec2(w.max(60.0), 22.0), Sense::hover());
-                        let f = ui.ctx().animate_value_with_time(egui::Id::new(("mem", name.as_str())), *mem as f32 / max as f32, 0.6);
+                        let f = super::motion::spring(ui.ctx(), egui::Id::new(("mem", name.as_str())), *mem as f32 / max as f32, 90.0);
                         let track = egui::Rect::from_min_size(egui::pos2(rect.min.x, rect.center().y - 3.0), vec2(rect.width(), 6.0));
                         ui.painter().rect_filled(track, CornerRadius::same(3), pal.sunk);
                         ui.painter().rect_filled(egui::Rect::from_min_size(track.min, vec2((track.width() * f).max(6.0), 6.0)), CornerRadius::same(3), if i == 0 { pal.accent } else { alpha(pal.accent, 0.45) });
                         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(RichText::new(trf("{0} % CPU", "{0} % CPU", &[&format!("{:.0}", cpu)])).font(FontId::new(12.0, num())).color(pal.muted));
                             ui.add_space(6.0);
-                            ui.label(figure(fmt_bytes(*mem), 14.0));
+                            rolling_text(ui, &fmt_bytes(*mem), FontId::new(14.0, num()), pal.text, egui::Id::new(("mem-v", name.as_str())));
                         });
                     });
                 }

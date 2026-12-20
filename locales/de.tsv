@@ -470,3 +470,9 @@ free of {0}	frei von {0}
 {0} already on. Tick a setting to add it.	{0} bereits aktiv. Hake eine Einstellung an, um sie hinzuzufügen.
 {0} of {1}	{0} von {1}
 {0} threads	{0} Threads
+60 s ago	vor 60 s
+now	jetzt
+read	Lesen
+write	Schreiben
+upload {0}/s	Upload {0}/s
+{0} s ago	vor {0} s

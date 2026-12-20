@@ -470,3 +470,9 @@ free of {0}	livres de {0}
 {0} already on. Tick a setting to add it.	{0} já ativos. Marque um ajuste para adicioná-lo.
 {0} of {1}	{0} de {1}
 {0} threads	{0} threads
+60 s ago	há 60 s
+now	agora
+read	leitura
+write	gravação
+upload {0}/s	envio {0}/s
+{0} s ago	há {0} s
