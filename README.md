@@ -16,6 +16,7 @@
 
 <p align="center">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-2E6A4C?style=flat-square">
+  <img alt="macOS 11 and later" src="https://img.shields.io/badge/macOS-11%2B%20%C2%B7%20Apple%20Silicon%20%26%20Intel-2E6A4C?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-1.92+-B5562F?style=flat-square">
   <img alt="Languages" src="https://img.shields.io/badge/languages-EN%20FR%20ES%20DE%20PT%20IT-6C6356?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-231F1A?style=flat-square">
@@ -23,7 +24,7 @@
 
 ---
 
-**OptiMole** is a small native app that cleans and tunes Windows 10/11. It frees disk space, removes the
+**OptiMole** is a small native app that cleans and tunes Windows 10/11 and macOS 11+. It frees disk space, removes the
 usual causes of lag and stutter, and shows you exactly what it will do before it does it. Every setting it
 changes is backed up first and can be undone in one click.
 
@@ -31,7 +32,7 @@ It started from a simple frustration: cleaners like [Mole](https://github.com/tw
 stop at cleaning, while "PC boosters" tweak everything and break things. OptiMole tries to do both jobs with
 the care of the first.
 
-- **One file, no install.** A single portable `OptiMole.exe` (about 6 MB).
+- **One file, no install.** A single portable `OptiMole.exe` (about 7 MB), or `OptiMole.app` on a Mac.
 - **Read first, act second.** Nothing changes until you press a button, and you see sizes and settings before.
 - **Reversible.** Original values are saved before every change; a restore point is offered too.
 - **Six languages.** English, Français, Español, Deutsch, Português, Italiano — picked from Windows.
@@ -125,6 +126,27 @@ Everything it does is logged in `%LOCALAPPDATA%\OptiMole\logs`, and backups live
 3. For the full feature set (system temp files, multimedia scheduler, TRIM…), use **Run as administrator**
    in the sidebar.
 
+### On a Mac
+
+1. Get `OptiMole-macOS.zip` from the [latest release](https://github.com/Lasryy/optimole/releases/latest)
+   (one app for Apple Silicon and Intel, macOS 11 or later), unzip it and move `OptiMole.app` to Applications.
+2. The app isn't signed with a paid Apple certificate, so the first time macOS refuses to open it: **right-click
+   the app › Open › Open**, or **System Settings › Privacy & Security › Open Anyway**. In a terminal,
+   `xattr -dr com.apple.quarantine /Applications/OptiMole.app` does the same.
+3. There is no "run as administrator" on macOS: the few actions that need it (DNS flush, freeing inactive memory,
+   maintenance scripts) ask for your password with the usual macOS window.
+
+The Mac version does the same jobs with the Mac's own tools:
+
+| | Windows | macOS |
+|---|---|---|
+| Cleaning | temp files, browser, app and launcher caches, crash dumps, Windows Update cache | user caches and logs, browser and app caches, Xcode, Homebrew, npm, Trash |
+| Tuning | registry and power settings (Game Mode, Game DVR, GPU scheduling…) | system preferences (`defaults`): faster Mission Control, Dock and Finder, no `.DS_Store` on network drives… |
+| Startup | the Task Manager list | launch agents and login items |
+| Repair | DNS, standby memory, TRIM, DISM, SFC | DNS, inactive memory, maintenance scripts, disk check, Spotlight, Quick Look |
+| Game session | pauses background apps, high-performance plan | pauses background apps (macOS manages power itself) |
+| Undo | restore point + backup of every value | Time Machine snapshot + backup of every value |
+
 OptiMole checks GitHub once per launch for a newer release and shows a quiet notice in the sidebar; it never
 downloads or installs anything by itself. **Stop checking** in that notice turns it off for good.
 
@@ -142,7 +164,8 @@ optimole-cli restore
 
 ## Build from source
 
-Requires Windows, Rust 1.92+ (MSVC toolchain) and the Windows SDK (for the icon resource).
+Requires Rust 1.92+. On Windows: the MSVC toolchain and the Windows SDK (for the icon resource). On a Mac:
+the Xcode command-line tools; `tools/macos-bundle.sh` builds the universal `OptiMole.app`.
 
 ```powershell
 git clone https://github.com/Lasryy/optimole
@@ -192,6 +215,7 @@ src/
   safety.rs      what may never be deleted
   backup.rs      backups and restore
   i18n.rs        languages
+  mac/           macOS versions of sys, backup, optimize, startup, maintenance
   gui/           the app (egui): pages, guide, design system in gui/w.rs
   cli.rs         the command line
 brand/           logo « Taupinière » (SVG), app icon, ICO, lockups
@@ -213,13 +237,15 @@ docs/            banner and screenshots
 
 ## Français
 
-**OptiMole** nettoie et optimise Windows 10/11 sans rien casser : caches, fichiers temporaires, réglages pour
+**OptiMole** nettoie et optimise Windows 10/11 et macOS 11+ sans rien casser : caches, fichiers temporaires, réglages pour
 la réactivité et les jeux, programmes au démarrage, réparation des fichiers système. Tout est montré avant
 d'agir, chaque réglage est sauvegardé et annulable en un clic.
 
 - Téléchargez `OptiMole.exe` dans la [dernière version](https://github.com/Lasryy/optimole/releases/latest)
   et double-cliquez : aucune installation.
 - Si SmartScreen s'affiche : **Informations complémentaires → Exécuter quand même** (l'exe n'est pas encore signé).
+- Sur Mac : téléchargez `OptiMole-macOS.zip` (Apple Silicon et Intel), placez `OptiMole.app` dans Applications,
+  puis au premier lancement **clic droit › Ouvrir › Ouvrir** (l'appli n'a pas de certificat Apple payant).
 - « Passer en administrateur », dans la barre latérale, débloque toutes les fonctions.
 - Vos documents, photos, mots de passe et sessions ne sont jamais touchés, même si vos dossiers sont sur un
   autre disque.
