@@ -55,3 +55,25 @@ jobs:
             dist/OptiMole.exe
             dist/optimole-cli.exe
             dist/SHA256SUMS.txt
+
+  # macOS : OptiMole.app universel (Apple Silicon + Intel), ajouté à la même release
+  macos:
+    needs: release
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Build OptiMole.app
+        run: bash tools/macos-bundle.sh
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/OptiMole-macOS.zip
+            dist/optimole-cli-macOS.zip
+            dist/SHA256SUMS-macOS.txt

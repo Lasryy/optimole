@@ -50,3 +50,37 @@ jobs:
 
       - name: Tests (engine, safety guards, translations)
         run: cargo test --locked
+
+  macos:
+    name: Lint, test and capture (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          components: clippy
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets
+
+      - name: Tests (engine, safety guards, translations)
+        run: cargo test --locked
+
+      # Captures de l'interface sur macOS (vérification visuelle, sans Mac sous la main)
+      - name: Screenshots
+        continue-on-error: true
+        run: |
+          cargo build --release --locked
+          mkdir -p shots
+          OPTIMOLE_SHOTS="$PWD/shots" OPTIMOLE_SHOTS_ONLY=0 timeout 300 ./target/release/OptiMole || true
+          ls shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-screenshots
+          path: shots/*.bmp
+          if-no-files-found: ignore
+          retention-days: 7
