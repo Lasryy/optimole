@@ -320,6 +320,11 @@ pub fn windir() -> PathBuf {
     env_path("WINDIR").unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
 }
 
+/// Volume à montrer à l'utilisateur (sur Windows : tous les lecteurs fixes).
+pub fn is_user_volume(_mount: &Path) -> bool {
+    true
+}
+
 pub fn system_drive() -> PathBuf {
     let d = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
     PathBuf::from(format!("{}\\", d.trim_end_matches('\\')))

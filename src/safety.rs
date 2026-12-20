@@ -9,6 +9,7 @@
 //!   5. n'est pas un lien symbolique / une jonction (vérifié par le parcours).
 
 use std::fs::{self, Metadata};
+#[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -52,6 +53,14 @@ const PROTECTED_SEGMENTS: &[&str] = &[
     // Pièces jointes Outlook / documents Office ouverts depuis le web
     "content.outlook",
     "content.mso",
+    // macOS : trousseaux, iCloud Drive, courrier, messages, Safari, comptes
+    "keychains",
+    "mobile documents",
+    "mail",
+    "messages",
+    "safari",
+    "accounts",
+    "cloudstorage",
 ];
 
 /// Extensions de documents personnels jamais supprimées dans les dossiers
@@ -65,8 +74,16 @@ const USER_DOC_EXTS: &[&str] = &[
     "ts", "html", "json", "xml", "sql", "db", "sqlite",
 ];
 
+/// Lien, jonction ou fichier cloud : jamais suivi ni supprimé à travers.
+#[cfg(windows)]
 pub fn is_reparse(md: &Metadata) -> bool {
     md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+/// Lien symbolique : jamais suivi ni supprimé à travers.
+#[cfg(target_os = "macos")]
+pub fn is_reparse(md: &Metadata) -> bool {
+    md.file_type().is_symlink()
 }
 
 pub fn is_user_doc(p: &Path) -> bool {
@@ -166,7 +183,23 @@ fn expand_env(s: &str) -> String {
     out
 }
 
+/// Dossiers personnels du Mac, et données qu'on ne touche jamais (iCloud, courrier, photos…).
+#[cfg(target_os = "macos")]
+pub fn user_folders() -> Vec<PathBuf> {
+    let home = sys::home();
+    [
+        "Documents", "Desktop", "Pictures", "Movies", "Music", "Downloads", "Public", "Applications",
+        "Library/Mobile Documents", "Library/CloudStorage", "Library/Mail", "Library/Messages", "Library/Keychains",
+        "Library/Safari", "Library/Photos", "Library/Containers", "Library/Group Containers", "Library/Calendars",
+        "Library/Application Support/AddressBook", "Library/Application Support/MobileSync",
+    ]
+    .iter()
+    .map(|d| home.join(d))
+    .collect()
+}
+
 /// Dossiers personnels réels, lus dans le registre (gère la redirection vers D:).
+#[cfg(windows)]
 pub fn user_folders() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(home) = sys::env_path("USERPROFILE") {
@@ -226,6 +259,35 @@ impl Default for Guard {
 }
 
 impl Guard {
+    /// macOS : seuls les caches, journaux et dossiers temporaires de l'utilisateur sont autorisés.
+    #[cfg(target_os = "macos")]
+    pub fn new() -> Self {
+        let home = sys::home();
+        let lib = home.join("Library");
+        let mut allowed = vec![
+            norm(&lib.join("Caches")),
+            norm(&lib.join("Logs")),
+            norm(&lib.join("Application Support")),
+            norm(&lib.join("Developer/Xcode/DerivedData")),
+            norm(&lib.join("Developer/Xcode/iOS DeviceSupport")),
+            norm(&lib.join("Developer/CoreSimulator/Caches")),
+            norm(&home.join(".npm/_cacache")),
+            norm(&home.join(".cache")),
+            norm(&home.join(".cargo/registry/cache")),
+        ];
+        let mut exact = vec![norm(&home), norm(&lib), norm(&lib.join("Caches")), norm(&lib.join("Application Support")), norm(Path::new("/"))];
+        if let Some(t) = sys::env_path("TMPDIR") {
+            allowed.push(norm(&t));
+            exact.push(norm(&t));
+        }
+        let mut forbidden: Vec<String> = user_folders().iter().map(|p| norm(p)).collect();
+        for p in ["/System", "/Applications", "/Library", "/usr", "/bin", "/sbin", "/private/var/db", "/Volumes"] {
+            forbidden.push(norm(Path::new(p)));
+        }
+        Guard { allowed, forbidden, exact_forbidden: exact, whitelist: load_whitelist() }
+    }
+
+    #[cfg(windows)]
     pub fn new() -> Self {
         let mut allowed = Vec::new();
         let mut forbidden = Vec::new();

@@ -61,6 +61,11 @@ fn mark_auto(freed: u64) {
 
 /// Entretien silencieux (appelé par la tâche planifiée).
 pub fn run() -> u64 {
+    // macOS ne sait pas conditionner l'agent au secteur : on vérifie ici
+    if cfg!(target_os = "macos") && !sys::on_ac_power() {
+        logx::log("AUTO", "entretien reporté : sur batterie");
+        return 0;
+    }
     let set = clean::scan_all();
     let chosen: Vec<usize> = set
         .selectable()
@@ -77,19 +82,90 @@ pub fn run() -> u64 {
     out.freed
 }
 
+// ───────────── macOS : agent de lancement hebdomadaire ─────────────
+
+#[cfg(target_os = "macos")]
+fn agent_plist() -> std::path::PathBuf {
+    sys::home().join("Library/LaunchAgents/com.optimole.weekly-care.plist")
+}
+
+#[cfg(target_os = "macos")]
+pub fn installed() -> bool {
+    agent_plist().exists()
+}
+
+/// Crée (ou remplace) l'agent hebdomadaire (dimanche 13 h) pour cet exécutable.
+#[cfg(target_os = "macos")]
+pub fn install(exe: &Path) -> Result<(), String> {
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let plist = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.optimole.weekly-care</string>
+  <key>ProgramArguments</key><array><string>{}</string><string>--auto</string></array>
+  <key>StartCalendarInterval</key><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>13</integer><key>Minute</key><integer>0</integer></dict>
+  <key>LowPriorityIO</key><true/>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>
+"#,
+        esc(&exe.display().to_string())
+    );
+    let path = agent_plist();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let _ = remove_agent_only();
+    std::fs::write(&path, plist).map_err(|e| e.to_string())?;
+    let (ok, out) = sys::run(Path::new("/bin/launchctl"), &["bootstrap", &crate::backup::gui_domain(), &path.to_string_lossy()]);
+    if ok {
+        logx::log("AUTO", "entretien hebdomadaire activé");
+        Ok(())
+    } else {
+        Err(out.trim().to_string())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn remove_agent_only() -> bool {
+    let target = format!("{}/com.optimole.weekly-care", crate::backup::gui_domain());
+    sys::run(Path::new("/bin/launchctl"), &["bootout", &target]).0
+}
+
+#[cfg(target_os = "macos")]
+pub fn remove() -> Result<(), String> {
+    let _ = remove_agent_only();
+    match std::fs::remove_file(agent_plist()) {
+        Ok(()) => {
+            logx::log("AUTO", "entretien hebdomadaire désactivé");
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+// ───────────── Windows : tâche planifiée ─────────────
+
+#[cfg(windows)]
 fn schtasks() -> std::path::PathBuf {
     sys::system32("schtasks.exe")
 }
 
+#[cfg(windows)]
 pub fn installed() -> bool {
     sys::run(&schtasks(), &["/Query", "/TN", TASK]).0
 }
 
+#[cfg(windows)]
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
 /// Crée (ou remplace) la tâche hebdomadaire pour cet exécutable.
+#[cfg(windows)]
 pub fn install(exe: &Path) -> Result<(), String> {
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
@@ -133,6 +209,7 @@ pub fn install(exe: &Path) -> Result<(), String> {
     }
 }
 
+#[cfg(windows)]
 pub fn remove() -> Result<(), String> {
     let (ok, out) = sys::run(&schtasks(), &["/Delete", "/TN", TASK, "/F"]);
     if ok {
@@ -143,7 +220,7 @@ pub fn remove() -> Result<(), String> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

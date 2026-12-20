@@ -7,7 +7,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 use sysinfo::{DiskKind, Disks, ProcessRefreshKind, ProcessesToUpdate, System};
 
-use crate::{optimize, startup, sys, ui};
+#[cfg(windows)]
+use crate::optimize;
+use crate::{startup, sys, ui};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Sev {
@@ -101,6 +103,7 @@ fn json_str(v: &serde_json::Value, k: &str) -> String {
     }
 }
 
+#[cfg(windows)]
 fn hklm_key_exists(path: &str) -> bool {
     winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(path).is_ok()
 }
@@ -142,19 +145,35 @@ pub fn collect() -> Report {
     let disks_raw = Disks::new_with_refreshed_list();
 
     // ── Santé disques + pilotes GPU (PowerShell, lecture seule)
+    #[cfg(target_os = "macos")]
+    let hw = serde_json::Value::Null;
+    #[cfg(windows)]
     let (_, json) = sys::powershell(
         "$d=@(Get-PhysicalDisk | Select-Object FriendlyName,MediaType,HealthStatus); \
          $g=@(Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,@{n='DriverDate';e={if($_.DriverDate){$_.DriverDate.ToString('yyyy-MM-dd')}}}); \
          @{disks=$d;gpus=$g} | ConvertTo-Json -Depth 3 -Compress",
     );
+    #[cfg(windows)]
     let hw: serde_json::Value = serde_json::from_str(json.trim()).unwrap_or(serde_json::Value::Null);
 
     // ── Fichiers inutiles (estimation rapide, plafonnée)
     let mut budget = 200_000u32;
     let mut junk = 0u64;
+    #[cfg(target_os = "macos")]
+    {
+        let home = sys::home();
+        for p in [home.join("Library/Caches"), home.join("Library/Logs"), home.join("Library/Developer/Xcode/DerivedData")] {
+            junk += dir_size(&p, &mut budget);
+        }
+        if let Some(t) = sys::env_path("TMPDIR") {
+            junk += dir_size(&t, &mut budget);
+        }
+    }
+    #[cfg(windows)]
     if let Some(t) = sys::env_path("TEMP") {
         junk += dir_size(&t, &mut budget);
     }
+    #[cfg(windows)]
     if let Some(l) = sys::env_path("LOCALAPPDATA") {
         for sub in [
             r"Microsoft\Windows\INetCache",
@@ -170,7 +189,14 @@ pub fn collect() -> Report {
 
     // ───────── Constats ─────────
     let up_days = sys::uptime_secs() / 86_400;
-    if up_days >= 7 {
+    if cfg!(target_os = "macos") {
+        if up_days >= 7 {
+            out.push(f(Sev::Info, crate::i18n::trf("Mac allumé depuis {0} jours", "Mac on for {0} days", &[&up_days]),
+                Some(tr("Un redémarrage de temps en temps libère la mémoire et applique les mises à jour.", "Restarting now and then frees memory and applies updates.")), None));
+        } else {
+            out.push(f(Sev::Ok, tr("Redémarré récemment", "Restarted recently"), None, None));
+        }
+    } else if up_days >= 7 {
         out.push(f(Sev::Warn, crate::i18n::trf("PC allumé depuis {0} jours sans vrai redémarrage", "PC on for {0} days without a real restart", &[&up_days]),
             Some(tr("Faites « Redémarrer » (et non « Arrêter » : avec le Démarrage rapide, l'arrêt ne vide pas la mémoire).", "Use “Restart”, not “Shut down”: with Fast Startup, shutting down doesn't clear memory.")), None));
     } else if up_days >= 3 {
@@ -178,6 +204,7 @@ pub fn collect() -> Report {
     } else {
         out.push(f(Sev::Ok, tr("Redémarré récemment", "Restarted recently"), None, None));
     }
+    #[cfg(windows)]
     if hklm_key_exists(r"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired")
         || hklm_key_exists(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending")
     {
@@ -193,7 +220,7 @@ pub fn collect() -> Report {
     } else {
         out.push(f(Sev::Ok, ram, None, None));
     }
-    if total < 8 * 1024 * 1024 * 1024 {
+    if total < 8 * 1024 * 1024 * 1024 && cfg!(windows) {
         out.push(f(Sev::Info, tr("Moins de 8 Go de mémoire vive", "Less than 8 GB of RAM"), Some(tr("Pour Windows 11 + navigateur + jeux, 16 Go sont recommandés.", "For Windows 11 plus a browser and games, 16 GB is recommended.")), None));
     }
 
@@ -209,7 +236,7 @@ pub fn collect() -> Report {
     let sysdrive = sys::system_drive();
     let mut disks = Vec::new();
     for d in disks_raw.list() {
-        if d.is_removable() || d.total_space() == 0 {
+        if d.is_removable() || d.total_space() == 0 || !sys::is_user_volume(d.mount_point()) {
             continue;
         }
         let mp = d.mount_point().display().to_string();
@@ -221,14 +248,16 @@ pub fn collect() -> Report {
         };
         disks.push(DiskInfo { mount: mp.clone(), kind, free: d.available_space(), total: d.total_space() });
         let t = format!("{} {} — {} {} {} ({:.0} %)", tr("Disque", "Drive"), mp.trim_end_matches('\\'), ui::fmt_bytes(d.available_space()), tr("libres sur", "free of"), ui::fmt_bytes(d.total_space()), free_pct);
-        if free_pct < 10.0 {
+        if free_pct < 10.0 && cfg!(target_os = "macos") {
+            out.push(f(Sev::Bad, t, Some(tr("Disque presque plein : macOS ralentit fortement. Lancez le nettoyage.", "Drive almost full: macOS slows down badly. Run a cleanup.")), Some(Clean)));
+        } else if free_pct < 10.0 {
             out.push(f(Sev::Bad, t, Some(tr("Disque presque plein : Windows ralentit fortement. Lancez le nettoyage.", "Drive almost full: Windows slows down badly. Run a cleanup.")), Some(Clean)));
         } else if free_pct < 20.0 {
             out.push(f(Sev::Warn, t, Some(tr("Gardez au moins 15-20 % d'espace libre.", "Keep at least 15–20% free space.")), Some(Clean)));
         } else {
             out.push(f(Sev::Ok, t, None, None));
         }
-        if d.kind() == DiskKind::HDD && crate::safety::norm(d.mount_point()) == crate::safety::norm(&sysdrive) {
+        if cfg!(windows) && d.kind() == DiskKind::HDD && crate::safety::norm(d.mount_point()) == crate::safety::norm(&sysdrive) {
             out.push(f(Sev::Warn, tr("Windows est installé sur un disque dur mécanique", "Windows is installed on a mechanical hard drive"),
                 Some(tr("Passer à un SSD est de loin l'amélioration la plus efficace (démarrage x3 à x5).", "Moving to an SSD is by far the best upgrade (3–5× faster startup).")), None));
         }
@@ -262,10 +291,12 @@ pub fn collect() -> Report {
         }
     }
 
+    #[cfg(windows)]
     let paging = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
         .open_subkey(r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management")
         .and_then(|k| k.get_value::<Vec<String>, _>("PagingFiles"))
         .unwrap_or_else(|_| vec!["?".into()]);
+    #[cfg(windows)]
     if paging.iter().all(|p| p.trim().is_empty()) {
         out.push(f(Sev::Bad, tr("Mémoire virtuelle (fichier d'échange) désactivée", "Virtual memory (page file) is turned off"),
             Some(tr("Réactivez-la : Paramètres système avancés › Performances › Mémoire virtuelle › « Gestion automatique ».", "Turn it back on: Advanced system settings › Performance › Virtual memory › “Automatically manage”.")), None));
@@ -280,7 +311,19 @@ pub fn collect() -> Report {
         out.push(f(Sev::Ok, crate::i18n::trf("{0} programmes au démarrage", "{0} startup programs", &[&n]), None, None));
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        let (_, pm) = sys::run(std::path::Path::new("/usr/bin/pmset"), &["-g"]);
+        if pm.lines().any(|l| l.split_whitespace().collect::<Vec<_>>() == ["lowpowermode", "1"]) {
+            out.push(f(Sev::Info, tr("Mode économie d'énergie actif", "Low Power Mode is on"),
+                Some(tr("Le Mac ralentit pour économiser la batterie : désactivez-le dans Réglages › Batterie pour jouer.", "The Mac slows down to save battery: turn it off in Settings › Battery to play games.")), None));
+        } else {
+            out.push(f(Sev::Ok, tr("Mode d'alimentation adapté", "Power plan is fine"), None, None));
+        }
+    }
+    #[cfg(windows)]
     let (_, pw) = sys::run(&sys::system32("powercfg.exe"), &["/getactivescheme"]);
+    #[cfg(windows)]
     match sys::find_guid(&pw).as_deref() {
         Some("a1841308-3541-4fab-bc81-f71556f20b4a") => out.push(f(Sev::Bad, tr("Mode « Économie d'énergie » actif", "“Power saver” mode is on"),
             Some(tr("Le processeur est bridé en permanence.", "The CPU is permanently throttled.")), Some(Optimize))),
@@ -289,6 +332,7 @@ pub fn collect() -> Report {
         _ => out.push(f(Sev::Ok, tr("Mode d'alimentation adapté", "Power plan is fine"), None, None)),
     }
 
+    #[cfg(windows)]
     if let Some(t) = optimize::catalog().iter().find(|t| t.id == "game_dvr_off") {
         if optimize::is_applied(t) == Some(false) {
             out.push(f(Sev::Warn, tr("Enregistrement en arrière-plan de la Xbox Game Bar actif", "Xbox Game Bar background recording is on"), Some(tr("Peut coûter des FPS en jeu.", "Can cost FPS in games.")), Some(Optimize)));

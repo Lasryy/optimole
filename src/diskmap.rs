@@ -2,13 +2,22 @@
 //! et explications pour les gros éléments connus. Ne supprime jamais rien.
 
 use std::fs;
-use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use crate::i18n::tr;
-use crate::safety::FILE_ATTRIBUTE_REPARSE_POINT;
+use crate::safety::is_reparse;
+
+/// Dossiers jamais parcourus : sur macOS, les vues du volume système et les autres disques
+/// (sinon tout serait compté deux fois).
+fn skipped(path: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        matches!(path.to_str(), Some("/System/Volumes" | "/Volumes" | "/dev" | "/private/var/vm" | "/cores"))
+    } else {
+        false
+    }
+}
 
 /// Un dossier de l'arbre.
 pub struct Node {
@@ -85,7 +94,7 @@ fn walk(path: &Path, name: String, nodes: &mut Vec<Node>, parent: Option<usize>,
         }
         // Les métadonnées viennent de l'énumération elle-même (pas d'appel supplémentaire).
         let Ok(md) = e.metadata() else { continue };
-        if md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        if is_reparse(&md) || skipped(&e.path()) {
             continue; // jonctions, liens, fichiers cloud : jamais suivis
         }
         if md.is_dir() {
@@ -132,7 +141,7 @@ pub fn scan(root: &Path, progress: &(dyn Fn(u64, u64) + Sync), cancel: &AtomicBo
     if let Ok(rd) = fs::read_dir(root) {
         for e in rd.flatten() {
             let Ok(md) = e.metadata() else { continue };
-            if md.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            if is_reparse(&md) || skipped(&e.path()) {
                 continue;
             }
             if md.is_dir() {
@@ -220,10 +229,17 @@ pub fn hint(path: &Path) -> Option<(&'static str, Where)> {
         "adobetemp" => (tr("Fichiers temporaires d'Adobe : supprimables quand aucune appli Adobe n'est ouverte", "Adobe temporary files: removable when no Adobe app is open"), Where::Nowhere),
         "avd" if full.contains(".android") => (tr("Émulateurs Android : supprimables depuis Android Studio", "Android emulators: removable from Android Studio"), Where::Nowhere),
         "downloads" | "téléchargements" => (tr("Téléchargements : faites le tri des anciens installeurs", "Downloads: sort out old installers"), Where::Nowhere),
+        // macOS
+        ".trash" => (tr("Corbeille : à vider dans Nettoyage si besoin", "Recycle Bin: empty it in Cleaning if needed"), Where::Clean),
+        "caches" if full.contains("library") => (tr("Caches des applis : Nettoyage", "App caches: Cleaning"), Where::Clean),
+        "deriveddata" => (tr("Fichiers de compilation de Xcode : Nettoyage", "Xcode build files: Cleaning"), Where::Clean),
+        "coresimulator" => (tr("Simulateurs iOS : supprimez les anciens depuis Xcode", "iOS simulators: remove old ones from Xcode"), Where::Nowhere),
+        "backup" if full.contains("mobilesync") => (tr("Sauvegardes d'iPhone et d'iPad : gérez-les dans le Finder", "iPhone and iPad backups: manage them in Finder"), Where::Nowhere),
+        "docker.raw" => (tr("Disque virtuel de Docker : réduisez-le dans les réglages de Docker", "Docker's virtual disk: shrink it in Docker's settings"), Where::Nowhere),
         _ => {
             if name.ends_with(".vhdx") || name.ends_with(".vhd") {
                 (tr("Disque virtuel (WSL, Docker…) : à compacter depuis l'outil concerné", "Virtual disk (WSL, Docker…): compact it from that tool"), Where::Nowhere)
-            } else if name.ends_with(".iso") {
+            } else if name.ends_with(".iso") || name.ends_with(".dmg") {
                 (tr("Image disque : souvent supprimable une fois installée", "Disk image: often removable once installed"), Where::Nowhere)
             } else {
                 return None;

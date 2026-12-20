@@ -89,6 +89,7 @@ impl Target {
         self.min_age_days = d;
         self
     }
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn admin(mut self) -> Self {
         self.admin = true;
         self
@@ -160,6 +161,7 @@ fn cef_cache_leaves(root: &Path) -> Vec<PathBuf> {
     v
 }
 
+#[cfg(windows)]
 #[allow(clippy::vec_init_then_push)] // un catalogue lisible, une entrée par bloc
 pub fn catalog() -> Vec<Target> {
     use Category::*;
@@ -449,6 +451,81 @@ pub fn catalog() -> Vec<Target> {
 
 // ───────────────────────────── Analyse ─────────────────────────────
 
+/// Catalogue macOS : caches, journaux et fichiers temporaires de l'utilisateur, rien d'autre.
+#[cfg(target_os = "macos")]
+pub fn catalog() -> Vec<Target> {
+    use Category::*;
+    let home = sys::home();
+    let lib = home.join("Library");
+    let caches = lib.join("Caches");
+    let support = lib.join("Application Support");
+    let mut t = vec![
+        Target::dirs(tr("Fichiers temporaires de l'utilisateur", "User temporary files"), Systeme, sys::env_path("TMPDIR").into_iter().collect(), &[])
+            .age(2)
+            .docs()
+            .note(tr("fichiers de plus de 2 jours ; documents et fichiers ouverts ignorés", "files older than 2 days; documents and open files are skipped")),
+        Target::dirs(tr("Journaux et rapports de plantage", "Logs and crash reports"), Systeme, vec![lib.join("Logs")], &[])
+            .age(7)
+            .note(tr("plus de 7 jours", "older than 7 days")),
+    ];
+    // navigateurs : seulement les feuilles de cache, jamais les profils
+    let browsers: [(&str, &str, &str, &'static [&'static str]); 3] = [
+        ("Google Chrome", "Google/Chrome", "Google/Chrome", &["Google Chrome"]),
+        ("Microsoft Edge", "Microsoft Edge", "Microsoft Edge", &["Microsoft Edge"]),
+        ("Brave", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", &["Brave Browser"]),
+    ];
+    for (name, sup, cache, procs) in browsers {
+        let mut dirs = chromium(&support.join(sup));
+        if caches.join(cache).is_dir() {
+            dirs.push(caches.join(cache));
+        }
+        t.push(Target::dirs(&format!("{name} (cache)"), Navigateurs, dirs, procs));
+    }
+    let firefox: Vec<PathBuf> = child_dirs(&caches.join("Firefox/Profiles")).into_iter().map(|p| p.join("cache2")).filter(|p| p.is_dir()).collect();
+    t.push(Target::dirs("Firefox (cache)", Navigateurs, firefox, &["firefox"]));
+    t.push(Target::dirs("Safari (cache)", Navigateurs, vec![caches.join("com.apple.Safari")], &["Safari"]));
+    // applis
+    t.push(Target::dirs("Discord (cache)", Applications, leaves(&support.join("discord"), ELECTRON_LEAVES), &["Discord"]));
+    t.push(Target::dirs("Slack (cache)", Applications, leaves(&support.join("Slack"), ELECTRON_LEAVES), &["Slack"]));
+    t.push(Target::dirs("Spotify (cache)", Applications, vec![caches.join("com.spotify.client")], &["Spotify"]));
+    t.push(Target::dirs("Visual Studio Code (cache)", Applications, leaves(&support.join("Code"), &["Cache", "CachedData", "Code Cache", "GPUCache"]), &["Code", "Electron"]));
+    t.push(Target::dirs("Steam (cache)", Jeux, cef_cache_leaves(&support.join("Steam/config/htmlcache")), &["steam_osx", "steamwebhelper"]));
+    // les autres caches d'applis : uniquement les fichiers anciens, jamais ceux d'Apple
+    const HANDLED: &[&str] = &["google", "firefox", "com.spotify.client", "microsoft edge", "bravesoftware", "homebrew", "pip", "com.apple.safari"];
+    let others: Vec<PathBuf> = child_dirs(&caches)
+        .into_iter()
+        .filter(|p| {
+            let n = p.file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+            !n.starts_with("com.apple.") && !HANDLED.contains(&n.as_str())
+        })
+        .collect();
+    t.push(
+        Target::dirs(tr("Autres caches d'applis", "Other app caches"), Applications, others, &[])
+            .age(3)
+            .note(tr("fichiers de plus de 3 jours ; ceux d'Apple ne sont jamais touchés", "files older than 3 days; Apple's are never touched")),
+    );
+    // développement : désactivé par défaut (se reconstruit, mais prend du temps)
+    let dev = lib.join("Developer");
+    t.push(Target::dirs(tr("Xcode : fichiers de compilation", "Xcode: build files"), Dev, vec![dev.join("Xcode/DerivedData")], &["Xcode"]).off().note(tr("recréés à la prochaine compilation", "recreated on the next build")));
+    t.push(Target::dirs(tr("Xcode : symboles des appareils", "Xcode: device symbols"), Dev, vec![dev.join("Xcode/iOS DeviceSupport")], &["Xcode"]).off().note(tr("recréés quand l'appareil est rebranché", "recreated when the device is plugged in again")));
+    t.push(Target::dirs(tr("Simulateurs : caches", "Simulators: caches"), Dev, vec![dev.join("CoreSimulator/Caches")], &["Simulator"]).off());
+    t.push(Target::dirs(tr("Homebrew : téléchargements", "Homebrew: downloads"), Dev, vec![caches.join("Homebrew")], &["brew"]).off());
+    t.push(Target::dirs(tr("Caches npm et pip", "npm and pip caches"), Dev, vec![home.join(".npm/_cacache"), caches.join("pip")], &["node", "npm", "pip"]).off());
+    t.push(Target::dirs(tr("Cargo : archives téléchargées", "Cargo: downloaded archives"), Dev, vec![home.join(".cargo/registry/cache")], &["cargo"]).off());
+    t.push(Target {
+        name: tr("Corbeille", "Recycle Bin").to_string(),
+        category: Corbeille,
+        kind: Kind::RecycleBin,
+        min_age_days: 0,
+        processes: &[],
+        admin: false,
+        default_on: false,
+        keep_user_docs: false,
+        note: Some(tr("vidage définitif, à cocher vous-même", "permanent, tick it yourself")),
+    });
+    t
+}
+
 fn file_is_old(md: &fs::Metadata, cutoff: SystemTime) -> bool {
     let m = md.modified().unwrap_or(SystemTime::now());
     let c = md.created().unwrap_or(m);
@@ -521,6 +598,7 @@ fn walk(dir: &Path, cfg: &WalkCfg, depth: u32, out: &mut Scan) {
     }
 }
 
+#[cfg(windows)]
 fn dir_size_quick(dir: &Path) -> u64 {
     let mut total = 0;
     let mut stack = vec![dir.to_path_buf()];
@@ -543,6 +621,7 @@ fn dir_size_quick(dir: &Path) -> u64 {
     total
 }
 
+#[cfg(windows)]
 fn do_cache_dir() -> PathBuf {
     sys::windir().join(r"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache")
 }
@@ -558,6 +637,9 @@ pub fn scan_target(t: &Target, running: &Running, guard: &Guard) -> Scan {
             }
             return s;
         }
+        #[cfg(not(windows))]
+        Kind::DeliveryOptimization => return s,
+        #[cfg(windows)]
         Kind::DeliveryOptimization => {
             if !sys::is_admin() {
                 s.blocked = Some(tr("droits administrateur requis", "administrator rights required").into());
@@ -625,6 +707,9 @@ fn delete_scan(t: &Target, s: &Scan, guard: &Guard, tick: &mut dyn FnMut(u64)) -
             }
             return o;
         }
+        #[cfg(not(windows))]
+        Kind::DeliveryOptimization => return o,
+        #[cfg(windows)]
         Kind::DeliveryOptimization => {
             let before = s.bytes;
             let (ok, out) = sys::powershell("Delete-DeliveryOptimizationCache -Force -ErrorAction Stop");
@@ -911,15 +996,46 @@ impl Target {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
 
     fn tmpdir(name: &str) -> PathBuf {
-        let d = sys::env_path("TEMP").unwrap().join(format!("optimole-test-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("optimole-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
     }
 
+    /// macOS : un lien symbolique vers un autre dossier n'est jamais suivi.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn walk_never_follows_symlinks_and_keeps_docs() {
+        let root = tmpdir("walk");
+        let cache = root.join("cache");
+        let outside = root.join("outside");
+        fs::create_dir_all(cache.join("sub")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(cache.join("a.tmp"), b"xx").unwrap();
+        fs::write(cache.join("sub").join("b.bin"), b"yyy").unwrap();
+        fs::write(cache.join("rapport.docx"), b"doc").unwrap();
+        fs::write(outside.join("precieux.txt"), b"zzz").unwrap();
+        std::os::unix::fs::symlink(&outside, cache.join("lien")).unwrap();
+        std::os::unix::fs::symlink(outside.join("precieux.txt"), cache.join("lien-fichier.tmp")).unwrap();
+
+        let guard = Guard::new();
+        let cfg = WalkCfg { guard: &guard, cutoff: SystemTime::now() + Duration::from_secs(60), keep_docs: true, exts: None, prefix: None, recursive: true };
+        let mut s = Scan::default();
+        walk(&cache, &cfg, 0, &mut s);
+        let names: Vec<String> = s.files.iter().map(|(p, _)| p.file_name().unwrap().to_string_lossy().into()).collect();
+        assert!(names.contains(&"a.tmp".to_string()), "{names:?}");
+        assert!(names.contains(&"b.bin".to_string()));
+        assert!(!names.contains(&"rapport.docx".to_string()), "document protégé");
+        assert!(!names.contains(&"precieux.txt".to_string()), "lien suivi !");
+        assert!(!s.dirs.iter().any(|d| d.ends_with("lien")));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
     #[test]
     fn walk_never_follows_junctions_and_keeps_docs() {
         let root = tmpdir("walk");

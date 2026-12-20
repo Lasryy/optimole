@@ -351,6 +351,16 @@ fn active_scheme() -> Option<(String, String)> {
 }
 
 /// Process Lasso gère lui-même les modes d'alimentation : OptiMole n'y touche pas.
+/// Groupes affichés dans la rubrique Optimisation.
+pub fn groups() -> Vec<(&'static str, Vec<&'static str>)> {
+    vec![
+        (tr("Jeux et fluidité", "Gaming and smoothness"), vec!["game_mode", "game_dvr_off", "mm_gaming", "hags", "mouse_accel_off", "do_lan_only"]),
+        (tr("Réactivité de Windows", "Windows responsiveness"), vec!["menu_delay", "animations_off", "transparency_off", "startup_delay_off"]),
+        (tr("Arrière-plan et vie privée", "Background and privacy"), vec!["ads_off", "privacy_ads", "background_apps_off", "edge_background_off", "widgets_off", "power_throttling_off"]),
+        (tr("Énergie et disque", "Power and disk"), vec!["power_high", "hibernate_off"]),
+    ]
+}
+
 pub fn process_lasso_running() -> bool {
     let r = Running::snapshot();
     r.is_running("processgovernor") || r.is_running("processlasso")

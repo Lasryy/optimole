@@ -12,23 +12,98 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::{logx, optimize, sys};
 
-#[link(name = "kernel32")]
-extern "system" {
-    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
-    fn CloseHandle(h: isize) -> i32;
-    fn K32EmptyWorkingSet(h: isize) -> i32;
-    fn GetCurrentProcessId() -> u32;
+/// Ce qui dépend du système : mettre en pause, relancer, mode performances.
+#[cfg(windows)]
+mod os {
+    use crate::{optimize, sys};
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+        fn CloseHandle(h: isize) -> i32;
+        fn K32EmptyWorkingSet(h: isize) -> i32;
+    }
+
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtSuspendProcess(h: isize) -> i32;
+        fn NtResumeProcess(h: isize) -> i32;
+    }
+
+    const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const PROCESS_SET_QUOTA: u32 = 0x0100;
+
+    /// Met en pause et renvoie la mémoire de l'appli vers le disque : la RAM est libre pour le jeu.
+    pub fn suspend(pid: u32) {
+        unsafe {
+            let h = OpenProcess(PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, 0, pid);
+            if h != 0 {
+                if NtSuspendProcess(h) == 0 {
+                    K32EmptyWorkingSet(h);
+                }
+                CloseHandle(h);
+            }
+        }
+    }
+
+    pub fn resume(pid: u32) -> bool {
+        unsafe {
+            let h = OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid);
+            if h == 0 {
+                return false;
+            }
+            let ok = NtResumeProcess(h) == 0;
+            CloseHandle(h);
+            ok
+        }
+    }
+
+    /// Passe en « Performances élevées » ; renvoie le mode d'origine s'il a changé.
+    pub fn performance_on() -> Option<String> {
+        let cur = optimize::active_scheme_guid()?;
+        let target = optimize::high_perf_scheme().ok()?;
+        if target == cur {
+            return None;
+        }
+        let _ = sys::run(&sys::system32("powercfg.exe"), &["/setactive", &target]);
+        Some(cur)
+    }
+
+    pub fn performance_restore(plan: &str) {
+        let _ = sys::run(&sys::system32("powercfg.exe"), &["/setactive", plan]);
+    }
+
+    /// Dossiers dont les processus sont des composants du système.
+    pub fn system_dirs() -> Vec<String> {
+        vec![crate::safety::norm(&sys::windir())]
+    }
 }
 
-#[link(name = "ntdll")]
-extern "system" {
-    fn NtSuspendProcess(h: isize) -> i32;
-    fn NtResumeProcess(h: isize) -> i32;
-}
+#[cfg(target_os = "macos")]
+mod os {
+    /// Met en pause (SIGSTOP) : macOS compresse puis libère la mémoire de l'appli tout seul.
+    pub fn suspend(pid: u32) {
+        unsafe {
+            libc::kill(pid as i32, libc::SIGSTOP);
+        }
+    }
 
-const PROCESS_SUSPEND_RESUME: u32 = 0x0800;
-const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-const PROCESS_SET_QUOTA: u32 = 0x0100;
+    pub fn resume(pid: u32) -> bool {
+        unsafe { libc::kill(pid as i32, libc::SIGCONT) == 0 }
+    }
+
+    /// macOS gère seul l'énergie (Mode jeu automatique) : rien à changer.
+    pub fn performance_on() -> Option<String> {
+        None
+    }
+
+    pub fn performance_restore(_plan: &str) {}
+
+    pub fn system_dirs() -> Vec<String> {
+        ["/System", "/usr", "/sbin", "/bin", "/Library/Apple"].iter().map(|d| crate::safety::norm(std::path::Path::new(d))).collect()
+    }
+}
 
 /// Jamais proposés : système, sécurité, audio, pilotes, périphériques, anti-triche, launchers, capture.
 const NEVER: &[&str] = &[
@@ -43,6 +118,10 @@ const NEVER: &[&str] = &[
     "epicgameslauncher", "eadesktop", "battle.net", "upc", "riotclientservices", "riotclientux", "vgc", "vgtray",
     "easyanticheat", "beservice", "faceit", "obs64", "obs32", "discord", "medal", "nvsphelper64", "gamebar",
     "gamebarftserver", "xboxgamebar", "ollama",
+    // macOS : interface, son, réseau, sécurité, indexation
+    "windowserver", "finder", "dock", "loginwindow", "kernel_task", "launchd", "coreaudiod", "systemuiserver",
+    "controlcenter", "notificationcenter", "spotlight", "mds", "mds_stores", "mdworker", "coreservicesd", "cfprefsd",
+    "airportd", "bluetoothd", "securityd", "trustd", "softwareupdated", "universalaccessd", "steam_osx", "steamwebhelper",
     // moteur web partagé par d'autres applis : le mettre en pause les figerait
     "msedgewebview2", "identity_helper",
 ];
@@ -65,8 +144,8 @@ pub struct Candidate {
 pub fn candidates() -> Vec<Candidate> {
     let mut s = System::new();
     s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory().with_exe(sysinfo::UpdateKind::OnlyIfNotSet));
-    let me = unsafe { GetCurrentProcessId() };
-    let windir = crate::safety::norm(&sys::windir());
+    let me = std::process::id();
+    let system = os::system_dirs();
     let mut groups: BTreeMap<String, Candidate> = BTreeMap::new();
     for (pid, p) in s.processes() {
         let pid = pid.as_u32();
@@ -80,7 +159,8 @@ pub fn candidates() -> Vec<Candidate> {
         }
         // tout ce qui vit dans C:\Windows est un composant système
         if let Some(exe) = p.exe() {
-            if crate::safety::under(&crate::safety::norm(exe), &windir) {
+            let exe = crate::safety::norm(exe);
+            if system.iter().any(|d| crate::safety::under(&exe, d)) {
                 continue;
             }
         } else {
@@ -137,30 +217,14 @@ pub fn start(chosen: &[Candidate], purge_standby: bool, performance: bool) -> Se
     };
     // mode performances (sauf si Process Lasso gère l'alimentation)
     if performance && !optimize::process_lasso_running() {
-        if let Some(cur) = optimize::active_scheme_guid() {
-            if let Ok(target) = optimize::high_perf_scheme() {
-                if target != cur {
-                    session.previous_plan = Some(cur);
-                    let _ = sys::run(&sys::system32("powercfg.exe"), &["/setactive", &target]);
-                }
-            }
-        }
+        session.previous_plan = os::performance_on();
     }
     // l'état est enregistré avant chaque pause : rien ne reste en pause en cas de plantage
     for c in chosen {
         for &pid in &c.pids {
             session.paused.push((c.name.clone(), pid));
             save(&session);
-            unsafe {
-                let h = OpenProcess(PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, 0, pid);
-                if h != 0 {
-                    if NtSuspendProcess(h) == 0 {
-                        // la mémoire de l'appli en pause part vers le disque : la RAM est libre pour le jeu
-                        K32EmptyWorkingSet(h);
-                    }
-                    CloseHandle(h);
-                }
-            }
+            os::suspend(pid);
         }
     }
     if purge_standby && sys::is_admin() {
@@ -176,18 +240,12 @@ pub fn end() -> usize {
     let Some(s) = active() else { return 0 };
     let mut resumed = 0;
     for (_, pid) in &s.paused {
-        unsafe {
-            let h = OpenProcess(PROCESS_SUSPEND_RESUME, 0, *pid);
-            if h != 0 {
-                if NtResumeProcess(h) == 0 {
-                    resumed += 1;
-                }
-                CloseHandle(h);
-            }
+        if os::resume(*pid) {
+            resumed += 1;
         }
     }
     if let Some(plan) = &s.previous_plan {
-        let _ = sys::run(&sys::system32("powercfg.exe"), &["/setactive", plan]);
+        os::performance_restore(plan);
     }
     let _ = std::fs::remove_file(file());
     logx::log("SESSION", &format!("fin : {resumed} processus relancés"));

@@ -41,6 +41,23 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
 }
 
 /// Dernière version publiée : (tag, adresse de la page). None si hors ligne ou en cas d'erreur.
+#[cfg(target_os = "macos")]
+pub fn latest() -> Option<(String, String)> {
+    let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
+    let (ok, out) = crate::sys::run(std::path::Path::new("/usr/bin/curl"), &["-fsSL", "--max-time", "6", "-H", "User-Agent: OptiMole", &url]);
+    if !ok {
+        return None;
+    }
+    let v: serde_json::Value = serde_json::from_str(&out).ok()?;
+    let tag = v.get("tag_name")?.as_str()?.to_string();
+    let page = v.get("html_url")?.as_str()?.to_string();
+    if tag.is_empty() || !page.starts_with("https://github.com/") {
+        return None;
+    }
+    Some((tag, page))
+}
+
+#[cfg(windows)]
 pub fn latest() -> Option<(String, String)> {
     let script = format!(
         "try {{ $r = Invoke-RestMethod -UseBasicParsing -TimeoutSec 6 -Headers @{{'User-Agent'='OptiMole'}} \

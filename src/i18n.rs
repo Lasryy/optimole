@@ -141,11 +141,79 @@ fn table(l: Lang) -> Option<&'static Table> {
 
 /// Texte dans la langue courante.
 pub fn tr(fr: &'static str, en: &'static str) -> &'static str {
-    match current() {
+    let s = match current() {
         Lang::Fr => fr,
         Lang::En => en,
         l => table(l).and_then(|t| t.get(en).copied()).unwrap_or(en),
+    };
+    for_os(s)
+}
+
+/// Sur macOS, les textes communs parlent du Mac : « PC » → « Mac », « Windows » → « macOS »,
+/// l'Explorateur → le Finder, dans toutes les langues. Résultat mis en cache (une fois par texte).
+#[cfg(target_os = "macos")]
+pub fn for_os(s: &'static str) -> &'static str {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    const PHRASES: &[(&str, &str)] = &[
+        ("l'Explorateur de fichiers", "le Finder"),
+        ("l'Explorateur", "le Finder"),
+        ("File Explorer", "Finder"),
+        ("Explorador de archivos", "Finder"),
+        ("Explorador de Arquivos", "Finder"),
+        ("Esplora file", "Finder"),
+        ("Datei-Explorer", "Finder"),
+        ("le Gestionnaire des tâches", "les Réglages Système"),
+        ("Gestionnaire des tâches", "Réglages Système"),
+        ("Task Manager", "System Settings"),
+        ("Administrador de tareas", "Ajustes del Sistema"),
+        ("Gerenciador de Tarefas", "Ajustes do Sistema"),
+        ("Gestione attività", "Impostazioni di Sistema"),
+        ("Task-Manager", "Systemeinstellungen"),
+    ];
+    if !(s.contains("PC") || s.contains("Windows") || s.contains("xplor") || s.contains("splora") || s.contains("ask") || s.contains("estion") || s.contains("dministrador") || s.contains("erenciador")) {
+        return s;
     }
+    static CACHE: OnceLock<Mutex<HashMap<usize, &'static str>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = s.as_ptr() as usize ^ (s.len() << 48);
+    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
+        return v;
+    }
+    let mut out = s.to_string();
+    for (a, b) in PHRASES {
+        out = out.replace(a, b);
+    }
+    out = replace_word(&out, "Windows", "macOS");
+    out = replace_word(&out, "PC", "Mac");
+    let leaked: &'static str = Box::leak(out.into_boxed_str());
+    if let Ok(mut c) = cache.lock() {
+        c.insert(key, leaked);
+    }
+    leaked
+}
+
+#[cfg(windows)]
+#[inline]
+pub fn for_os(s: &'static str) -> &'static str {
+    s
+}
+
+/// Remplace un mot entier (pas à l'intérieur d'un autre mot).
+#[cfg_attr(windows, allow(dead_code))]
+fn replace_word(s: &str, word: &str, by: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find(word) {
+        let before = rest[..i].chars().next_back();
+        let after = rest[i + word.len()..].chars().next();
+        let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        out.push_str(&rest[..i]);
+        out.push_str(if boundary(before) && boundary(after) { by } else { word });
+        rest = &rest[i + word.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Texte avec paramètres `{0}`, `{1}`… : `trf("{0} libérés", "{0} freed", &[&taille])`.
@@ -159,11 +227,7 @@ pub fn trf(fr: &'static str, en: &'static str, args: &[&dyn Display]) -> String 
 
 /// Ligne de commande : français ou anglais seulement (la console n'est pas traduite ailleurs).
 pub fn trc(fr: &'static str, en: &'static str) -> &'static str {
-    if is_fr() {
-        fr
-    } else {
-        en
-    }
+    for_os(if is_fr() { fr } else { en })
 }
 
 /// `trc` avec paramètres `{0}`, `{1}`…
