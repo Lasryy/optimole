@@ -159,11 +159,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
             }
             Phase::Done(o) => {
                 let (freed, deleted, skipped) = (o.freed, o.deleted, o.skipped);
-                mole_scene(ui, 480.0, "clean_done");
+                celebrate(ui, 480.0, &format!("clean_done_{freed}_{deleted}"));
                 ui.add_space(6.0);
                 overline(ui, tr("Terminé", "Done"));
-                let v = ui.ctx().animate_value_with_time(egui::Id::new("freed_anim"), freed as f32, 1.4);
-                ui.label(RichText::new(trf("{0} libérés", "{0} freed", &[&fmt_bytes(v as u64)])).font(FontId::new(44.0, display_light())).color(pal.text));
+                // le compteur monte de 0 et ses chiffres roulent
+                let v = super::motion::spring_from(ui.ctx(), egui::Id::new(("freed_anim", freed)), 0.0, freed as f32, 22.0, 1.0);
+                super::motion::rolling_text(ui, &trf("{0} libérés", "{0} freed", &[&fmt_bytes(v as u64)]), FontId::new(44.0, display_light()), pal.text, egui::Id::new("freed_roll"));
                 ui.label(muted(pl(deleted as usize, "fichier supprimé.", "fichiers supprimés.", "file deleted.", "files deleted.")));
                 if skipped > 0 {
                     ui.label(muted(trf(

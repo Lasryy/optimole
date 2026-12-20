@@ -361,13 +361,13 @@ fn running(ui: &mut egui::Ui, pr: &super::Prog) {
 
 fn done(app: &mut App, ui: &mut egui::Ui, s: &Summary, now: f64) {
     let pal = p();
-    mole_scene(ui, 480.0, "oc_done");
+    celebrate(ui, 480.0, &format!("oc_done_{}", s.freed));
     ui.add_space(4.0);
     overline(ui, tr("Chantier terminé", "All done"));
     ui.label(RichText::new(tr("Votre PC est plus léger.", "Your PC is lighter.")).font(FontId::new(36.0, display())).color(pal.text));
     ui.add_space(22.0);
 
-    let freed = ui.ctx().animate_value_with_time(egui::Id::new("oc_freed"), s.freed as f32, 1.4);
+    let freed = super::motion::spring_from(ui.ctx(), egui::Id::new(("oc_freed", s.freed)), 0.0, s.freed as f32, 22.0, 1.0);
     let col_w = (ui.available_width() - 50.0) / 3.0;
     ui.horizontal(|ui| {
         let mut first = true;

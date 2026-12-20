@@ -109,7 +109,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
             if app.game.started_at == 0.0 {
                 app.game.started_at = now;
             }
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+            super::motion::request_frame(ui.ctx());
             stagger(ui, since, 0, |ui| {
                 overline(ui, tr("Session en cours", "Session running"));
                 ui.label(RichText::new(clock(now - app.game.started_at)).font(FontId::new(64.0, display_light())).color(pal.text));

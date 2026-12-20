@@ -76,9 +76,18 @@ extern "system" {
     fn SystemParametersInfoW(action: u32, param: u32, pv: *mut c_void, win_ini: u32) -> i32;
 }
 
+#[repr(C)]
+struct Margins {
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+}
+
 #[link(name = "dwmapi")]
 extern "system" {
     fn DwmSetWindowAttribute(hwnd: isize, attr: u32, value: *const c_void, size: u32) -> i32;
+    fn DwmExtendFrameIntoClientArea(hwnd: isize, margins: *const Margins) -> i32;
 }
 
 #[link(name = "user32")]
@@ -182,6 +191,28 @@ pub fn style_titlebar(title: &str, dark: bool, caption: [u8; 3], text: [u8; 3]) 
         DwmSetWindowAttribute(hwnd, 36, &txt as *const u32 as *const c_void, 4); // DWMWA_TEXT_COLOR
     }
     true
+}
+
+/// Matériau Mica de Windows 11 (22H2 et plus) derrière toute la fenêtre, barre de titre comprise.
+/// Renvoie Some(true) s'il est actif, Some(false) s'il n'existe pas sur ce Windows, None si la fenêtre
+/// n'est pas encore là.
+pub fn enable_mica(title: &str, dark: bool) -> Option<bool> {
+    let t = wide(OsStr::new(title));
+    let hwnd = unsafe { FindWindowW(std::ptr::null(), t.as_ptr()) };
+    if hwnd == 0 {
+        return None;
+    }
+    let on: i32 = dark as i32;
+    let mica: i32 = 2; // DWMSBT_MAINWINDOW
+    let margins = Margins { left: -1, right: -1, top: -1, bottom: -1 };
+    unsafe {
+        DwmSetWindowAttribute(hwnd, 20, &on as *const i32 as *const c_void, 4); // DWMWA_USE_IMMERSIVE_DARK_MODE
+        let ok = DwmSetWindowAttribute(hwnd, 38, &mica as *const i32 as *const c_void, 4) == 0; // DWMWA_SYSTEMBACKDROP_TYPE
+        if ok {
+            DwmExtendFrameIntoClientArea(hwnd, &margins);
+        }
+        Some(ok)
+    }
 }
 
 pub fn uptime_secs() -> u64 {

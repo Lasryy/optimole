@@ -109,9 +109,6 @@ pub const I_OK: char = '\u{E930}';
 pub const I_LOCK: char = '\u{E72E}';
 pub const I_SHIELD: char = '\u{EA18}';
 pub const I_HELP: char = '\u{E897}';
-pub const I_CHIP: char = '\u{E950}';
-pub const I_MEMORY: char = '\u{E964}';
-pub const I_NET: char = '\u{E8CB}';
 pub const I_UPDATE: char = '\u{E777}';
 pub const I_CHECK: char = '\u{E73E}';
 
@@ -249,8 +246,15 @@ pub fn row_card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let rect = r.response.rect;
     let hovered = ui.rect_contains_pointer(rect);
     let t = ui.ctx().animate_bool_with_time(r.response.id.with("row-h"), hovered, 0.12);
-    let fill = lerp_color(pal.surface, tint(pal.sunk, pal.surface, 0.6), t);
-    ui.painter().set(bg, egui::epaint::RectShape::new(rect, CornerRadius::same(6), fill, Stroke::new(1.0, pal.line), StrokeKind::Inside));
+    let fill = lerp_color(pal.surface, tint(pal.sunk, pal.surface, 0.35), t);
+    let lift = egui::epaint::Shadow {
+        offset: [0, (1.0 + 3.0 * t) as i8],
+        blur: (4.0 + 12.0 * t) as u8,
+        spread: 0,
+        color: Color32::from_black_alpha(((if is_dark() { 70.0 } else { 16.0 }) * t) as u8),
+    };
+    let card = egui::epaint::RectShape::new(rect, CornerRadius::same(6), fill, Stroke::new(1.0, lerp_color(pal.line, pal.faint, 0.35 * t)), StrokeKind::Inside);
+    ui.painter().set(bg, Shape::Vec(vec![Shape::Rect(lift.as_shape(rect, CornerRadius::same(6))), Shape::Rect(card)]));
     ui.add_space(4.0);
     r.inner
 }
@@ -273,7 +277,7 @@ pub fn stagger<R>(ui: &mut Ui, since: f64, index: usize, add: impl FnOnce(&mut U
     let now = ui.input(|i| i.time);
     let t = (((now - since) as f32 - index as f32 * 0.06) / 0.38).clamp(0.0, 1.0);
     if t < 1.0 {
-        ui.ctx().request_repaint();
+        super::motion::request_frame(ui.ctx());
     }
     let e = ease_out(t);
     ui.add_space((1.0 - e) * 10.0);
@@ -329,6 +333,7 @@ fn button(ui: &mut Ui, text: &str, enabled: bool, kind: Kind, big: bool) -> Resp
         (Kind::Primary, true) => {
             let fill = lerp_color(lerp_color(pal.accent, pal.accent_hover, hover), pal.accent_hover, press);
             painter.rect_filled(rect, cr, fill);
+            sheen(ui, rect, resp.id, resp.hovered());
             pal.on_accent
         }
         (Kind::Secondary, true) => {
@@ -343,6 +348,28 @@ fn button(ui: &mut Ui, text: &str, enabled: bool, kind: Kind, big: bool) -> Resp
     } else {
         resp
     }
+}
+
+/// Reflet qui traverse un bouton une fois, à l'arrivée du pointeur (450 ms).
+fn sheen(ui: &Ui, rect: Rect, id: egui::Id, hovered: bool) {
+    if reduced_motion() {
+        return;
+    }
+    let now = ui.input(|i| i.time);
+    let key = id.with("sheen");
+    let (was, start) = ui.ctx().data(|d| d.get_temp::<(bool, f64)>(key)).unwrap_or((false, -10.0));
+    let start = if hovered && !was { now } else { start };
+    ui.ctx().data_mut(|d| d.insert_temp(key, (hovered, start)));
+    let t = ((now - start) / 0.45) as f32;
+    if !(0.0..1.0).contains(&t) {
+        return;
+    }
+    super::motion::request_frame(ui.ctx());
+    let e = ease_out(t);
+    let x = rect.min.x - 30.0 + (rect.width() + 60.0) * e;
+    let band = vec![pos2(x, rect.min.y), pos2(x + 26.0, rect.min.y), pos2(x + 12.0, rect.max.y), pos2(x - 14.0, rect.max.y)];
+    let a = 0.22 * (1.0 - t);
+    ui.painter().with_clip_rect(rect.shrink(1.0)).add(Shape::convex_polygon(band, alpha(Color32::WHITE, a), Stroke::NONE));
 }
 
 pub fn primary(ui: &mut Ui, text: &str, enabled: bool) -> Response {
@@ -539,7 +566,63 @@ pub fn mole_scene(ui: &mut Ui, width: f32, id: &str) {
         painter.circle_filled(mrect.min + vec2(128.0 * k, (175.0 + (1.0 - nose) * 14.0) * k), 17.0 * k * nose, pal.text);
     }
     if t < 1.6 {
-        ui.ctx().request_repaint();
+        super::motion::request_frame(ui.ctx());
+    }
+}
+
+/// Moment de réussite (fin d'un nettoyage) : la taupinière jaillit du sol avec un léger rebond,
+/// une gerbe de terre retombe en pluie fine, puis le museau sort. `id` doit changer à chaque réussite.
+pub fn celebrate(ui: &mut Ui, width: f32, id: &str) {
+    let h = 132.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
+    let ctx = ui.ctx().clone();
+    let pal = p();
+    let painter = ui.painter().clone();
+    let key = egui::Id::new(("celebrate", id));
+    let now = ui.input(|i| i.time);
+    let start = ctx.data_mut(|d| *d.get_temp_mut_or(key, now));
+    let t = if reduced_motion() { 5.0 } else { (now - start) as f32 };
+    let ground = rect.min.y + h - 14.0;
+    let cx = rect.min.x + 70.0;
+    // sol qui se dessine
+    let g = ease_out((t / 0.6).min(1.0));
+    painter.hline(rect.min.x..=rect.min.x + (width * 0.75) * g, ground, Stroke::new(1.5, pal.line));
+    // la taupinière jaillit (ressort avec dépassement)
+    let pop = super::motion::spring_from(&ctx, key.with("pop"), 0.0, 1.0, 180.0, 0.45);
+    let size = 104.0 * pop.max(0.0);
+    if size > 1.0 {
+        let mrect = Rect::from_min_size(pos2(cx - size / 2.0, ground - size * DOME_BASE / 256.0), vec2(size, size));
+        let k = size / 256.0;
+        painter.add(Shape::convex_polygon(dome_points().into_iter().map(|q| mrect.min + vec2(q.x * k, q.y * k)).collect(), pal.brand, Stroke::NONE));
+        let mut tun: Vec<Pos2> = vec![mrect.min + vec2(168.0 * k, DOME_BASE * k), mrect.min + vec2(88.0 * k, DOME_BASE * k)];
+        for i in 0..=16 {
+            let a = std::f32::consts::PI * (1.0 + i as f32 / 16.0);
+            tun.push(mrect.min + vec2((128.0 + 40.0 * a.cos()) * k, (161.0 + 40.0 * a.sin()) * k));
+        }
+        painter.add(Shape::convex_polygon(tun, pal.bg, Stroke::NONE));
+        // le museau sort après 400 ms
+        let nose = ease_out(((t - 0.4) / 0.35).clamp(0.0, 1.0));
+        if nose > 0.0 {
+            painter.circle_filled(mrect.min + vec2(128.0 * k, (175.0 + (1.0 - nose) * 18.0) * k), 17.0 * k * nose, pal.text);
+        }
+    }
+    // gerbe de terre : chaque grain suit une parabole et s'efface (1,4 s)
+    if t < 1.5 {
+        let origin = pos2(cx, ground - 60.0);
+        let crumbs = [pal.brand, pal.faint, lerp_color(pal.brand, pal.text, 0.4), pal.line];
+        for i in 0..36 {
+            let r1 = ((i as f32 * 12.9898).sin() * 43758.547).fract().abs();
+            let r2 = ((i as f32 * 78.233).sin() * 12345.679).fract().abs();
+            let ang = -std::f32::consts::PI * (0.12 + 0.76 * r1);
+            let speed = 110.0 + 170.0 * r2;
+            let tt = (t - 0.05 * r2).max(0.0);
+            let pos = origin + vec2(ang.cos() * speed * tt, ang.sin() * speed * tt + 0.5 * 560.0 * tt * tt);
+            let a = (1.0 - tt / 1.4).clamp(0.0, 1.0);
+            if a > 0.0 && pos.y < ground {
+                painter.circle_filled(pos, 1.6 + 2.2 * r1, alpha(crumbs[i % crumbs.len()], a));
+            }
+        }
+        super::motion::request_frame(&ctx);
     }
 }
 
@@ -568,7 +651,7 @@ pub fn progress_bar(ui: &mut Ui, frac: Option<f32>, id: &str) {
             let ph = if reduced_motion() { 0.5 } else { ease_in_out((t * 0.55).fract()) };
             let x = rect.min.x - seg + (w + seg) * ph;
             painter.rect_filled(Rect::from_min_size(pos2(x, rect.min.y), vec2(seg, h)), cr, pal.accent);
-            ui.ctx().request_repaint();
+            super::motion::request_frame(ui.ctx());
         }
     }
 }
@@ -598,7 +681,7 @@ pub fn skeleton(ui: &mut Ui, rows: usize) {
         painter.rect_filled(Rect::from_min_size(pos2(rect.min.x + 52.0, y + 4.0), vec2(wa * 0.65, 7.0)), CornerRadius::same(3), lerp_color(col, pal.surface, 0.4));
         painter.rect_filled(Rect::from_min_size(pos2(rect.max.x - 86.0, y - 6.0), vec2(62.0, 11.0)), CornerRadius::same(5), col);
     }
-    ui.ctx().request_repaint();
+    super::motion::request_frame(ui.ctx());
 }
 
 fn ease_in_out(t: f32) -> f32 {
@@ -618,34 +701,6 @@ pub fn usage_bar(ui: &mut Ui, frac: f32, color: Color32, id: egui::Id) {
     if f > 0.0 {
         ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2((w * f).max(6.0), 6.0)), CornerRadius::same(3), color);
     }
-}
-
-/// Courbe des 60 dernières secondes (mesure réelle, pas de décor) : aire teintée + trait.
-pub fn history_chart(ui: &mut Ui, values: &[f32], max: f32, color: Color32, height: f32) {
-    let w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(w, height), Sense::hover());
-    let painter = ui.painter_at(rect);
-    let n = super::live::HISTORY;
-    if values.len() < 2 {
-        painter.hline(rect.x_range(), rect.max.y - 0.5, Stroke::new(1.0, p().line));
-        return;
-    }
-    let max = max.max(1e-6);
-    let step = w / (n - 1) as f32;
-    let x0 = rect.max.x - step * (values.len() - 1) as f32;
-    let pts: Vec<Pos2> = values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| pos2(x0 + step * i as f32, rect.max.y - 1.0 - (v / max).clamp(0.0, 1.0) * (height - 3.0)))
-        .collect();
-    // aire : bandes verticales (formes convexes), puis le trait
-    let fill = alpha(color, if is_dark() { 0.16 } else { 0.12 });
-    for wdw in pts.windows(2) {
-        let quad = vec![wdw[0], wdw[1], pos2(wdw[1].x, rect.max.y), pos2(wdw[0].x, rect.max.y)];
-        painter.add(Shape::convex_polygon(quad, fill, Stroke::NONE));
-    }
-    painter.add(Shape::line(pts, Stroke::new(1.5, color)));
-    painter.hline(rect.x_range(), rect.max.y - 0.5, Stroke::new(1.0, p().line));
 }
 
 /// Icône de fenêtre et de barre des tâches : la marque claire sur tuile émeraude

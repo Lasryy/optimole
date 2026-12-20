@@ -6,7 +6,9 @@ mod disk;
 mod game;
 mod home;
 mod live;
+mod motion;
 mod oneclick;
+mod pulse;
 mod shots;
 mod tour;
 mod tune;
@@ -141,6 +143,10 @@ pub struct App {
     update: Option<(String, String)>,
     /// Thème appliqué à la barre de titre de Windows (None = pas encore).
     titlebar_dark: Option<bool>,
+    /// Matériau Mica de Windows 11 actif derrière la barre latérale.
+    mica: bool,
+    /// Dernier geste de l'utilisateur (souris, clavier) : au-delà d'une minute, les animations ralentissent.
+    last_input: f64,
     /// Étape de la visite guidée en cours (None = masquée).
     pub tour: Option<usize>,
     /// Instant du dernier changement de langue (fondu de l'interface) ; < 0 = à dater.
@@ -160,6 +166,10 @@ impl App {
         // Langue déterminée avant toute tâche en arrière-plan.
         let _ = i18n::current();
         let shots = shots::Shots::from_env();
+        // captures : états finaux nets, sans chiffre surpris en train de rouler
+        if shots.is_some() {
+            set_reduced_motion(true);
+        }
         let mut app = App {
             page: Page::Home,
             page_since: 0.0,
@@ -178,6 +188,8 @@ impl App {
             update_job: None,
             update: None,
             titlebar_dark: None,
+            mica: false,
+            last_input: 0.0,
             tour: if tour::should_show() && shots.is_none() { Some(0) } else { None },
             lang_since: -10.0,
             toast: None,
@@ -263,9 +275,10 @@ impl App {
                 self.diag_at = now;
             }
         }
-        // le diagnostic reste à jour : refait toutes les 45 s sur la vue d'ensemble, et après chaque action
+        // le diagnostic reste à jour : refait toutes les 3 min sur la vue d'ensemble, et après chaque action
+        // (les mesures qui bougent vite viennent du relevé en direct)
         let on_home = matches!(self.page, Page::Home | Page::OneClick);
-        let stale = now - self.diag_at > 45.0;
+        let stale = now - self.diag_at > 180.0;
         if self.diag_job.is_none() && on_home && (self.diag.is_none() || stale) && self.shots.is_none() {
             self.start_diag(ctx);
         }
@@ -298,6 +311,7 @@ impl App {
             (Page::Repair, I_REPAIR, tr("Réparation", "Repair")),
             (Page::Restore, I_HISTORY, tr("Restauration", "Restore")),
         ];
+        let pill_slot = ui.painter().add(egui::Shape::Noop);
         let mut rects = Vec::new();
         let mut sel_idx = 0usize;
         for (i, (page, ic, label)) in items.iter().enumerate() {
@@ -312,10 +326,28 @@ impl App {
             }
             ui.add_space(2.0);
         }
-        // repère émeraude qui glisse d'une rubrique à l'autre
-        if let Some(r) = rects.get(sel_idx) {
-            let y = if reduced_motion() { r.center().y } else { ui.ctx().animate_value_with_time(egui::Id::new("nav-mark"), r.center().y, 0.25) };
-            ui.painter().rect_filled(egui::Rect::from_center_size(pos2(r.min.x + 2.0, y), vec2(3.0, 16.0)), CornerRadius::same(2), pal.accent);
+        // pastille de sélection « liquide » : le bord qui mène part vite, l'autre suit, elle s'étire
+        // pendant le trajet puis se rétracte ; le repère émeraude s'étire avec elle
+        if let Some(r) = rects.get(sel_idx).copied() {
+            let ctx = ui.ctx().clone();
+            let key = egui::Id::new("nav-pill");
+            let prev: f32 = ctx.data(|d| d.get_temp(key.with("target"))).unwrap_or(r.min.y);
+            let down = r.min.y >= prev;
+            ctx.data_mut(|d| d.insert_temp(key.with("target"), r.min.y));
+            let (k_top, k_bottom) = if down { (110.0, 240.0) } else { (240.0, 110.0) };
+            let top = motion::spring_damped(&ctx, key.with("top"), r.min.y, k_top, 0.82);
+            let bottom = motion::spring_damped(&ctx, key.with("bottom"), r.max.y, k_bottom, 0.82);
+            let pill = egui::Rect::from_min_max(pos2(r.min.x, top.min(bottom - 20.0)), pos2(r.max.x, bottom));
+            let fill = tint(pal.accent, pal.sidebar, if is_dark() { 0.15 } else { 0.11 });
+            let bar_h = (pill.height() - 22.0).max(16.0);
+            let bar = egui::Rect::from_center_size(pos2(pill.min.x + 2.0, pill.center().y), vec2(3.0, bar_h));
+            ui.painter().set(
+                pill_slot,
+                egui::Shape::Vec(vec![
+                    egui::Shape::rect_filled(pill, CornerRadius::same(6), fill),
+                    egui::Shape::rect_filled(bar, CornerRadius::same(2), pal.accent),
+                ]),
+            );
         }
 
         let h = ui.available_height();
@@ -424,6 +456,18 @@ impl App {
             return;
         }
         let pal = p();
+        // Mica d'abord (Windows 11), sauf en mode capture où il faut des images opaques
+        if self.shots.is_none() && std::env::var_os("OPTIMOLE_NO_MICA").is_none() {
+            match sys::enable_mica("OptiMole", dark) {
+                None => return,
+                Some(true) => {
+                    self.mica = true;
+                    self.titlebar_dark = Some(dark);
+                    return;
+                }
+                Some(false) => {}
+            }
+        }
         if sys::style_titlebar("OptiMole", dark, [pal.sidebar.r(), pal.sidebar.g(), pal.sidebar.b()], [pal.text.r(), pal.text.g(), pal.text.b()]) {
             self.titlebar_dark = Some(dark);
         }
@@ -460,7 +504,7 @@ impl App {
                         });
                     });
             });
-        ctx.request_repaint();
+        motion::request_frame(ctx);
     }
 }
 
@@ -472,9 +516,14 @@ fn nav_item(ui: &mut egui::Ui, ic: char, label: &str, selected: bool) -> egui::R
     let sel = ease_out(ui.ctx().animate_bool_with_time(resp.id.with("s"), selected, 0.18));
     let pal = p();
     let painter = ui.painter();
-    let fill = lerp_color(alpha(pal.sunk, hover), tint(pal.accent, pal.sidebar, if is_dark() { 0.14 } else { 0.10 }), sel);
-    painter.rect_filled(rect, CornerRadius::same(6), fill);
-    paint_icon(painter, pos2(rect.min.x + 22.0, rect.center().y), ic, 16.0, lerp_color(lerp_color(pal.muted, pal.text, hover), pal.accent, sel));
+    if hover * (1.0 - sel) > 0.0 {
+        painter.rect_filled(rect, CornerRadius::same(6), alpha(pal.sunk, hover * (1.0 - sel)));
+    }
+    let angle = motion::wiggle(ui.ctx(), resp.id, resp.hovered());
+    let icol = lerp_color(lerp_color(pal.muted, pal.text, hover), pal.accent, sel);
+    let g = painter.layout_no_wrap(ic.to_string(), FontId::new(16.0, icons()), icol);
+    let c = pos2(rect.min.x + 22.0, rect.center().y);
+    painter.add(egui::epaint::TextShape::new(c - g.size() / 2.0, g, icol).with_angle_and_anchor(angle, Align2::CENTER_CENTER));
     let col = lerp_color(lerp_color(pal.muted, pal.text, hover), pal.text, sel);
     painter.text(pos2(rect.min.x + 44.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::new(14.0, if selected { semibold() } else { FontFamily::Proportional }), col);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -482,10 +531,70 @@ fn nav_item(ui: &mut egui::Ui, ic: char, label: &str, selected: bool) -> egui::R
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // OPTIMOLE_PERF=1 : images/s, coût de l'interface et causes de redessin, dans %TEMP%\optimole-perf.txt
+        static PERF_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let perf = *PERF_ON.get_or_init(|| std::env::var_os("OPTIMOLE_PERF").is_some());
+        let perf_t0 = std::time::Instant::now();
+        let causes: Vec<String> = if perf {
+            ui.ctx().repaint_causes().iter().map(|c| format!("{}:{} {}", c.file.rsplit(['/', '\\']).next().unwrap_or(""), c.line, c.reason)).collect()
+        } else {
+            Vec::new()
+        };
+        self.ui_inner(ui);
+        if perf {
+            PERF.with(|p| {
+                let mut p = p.borrow_mut();
+                p.0 += 1;
+                p.1 += perf_t0.elapsed().as_secs_f64();
+                for c in causes {
+                    *p.3.entry(c).or_insert(0) += 1;
+                }
+                if p.2.elapsed().as_secs_f64() > 5.0 {
+                    let mut top: Vec<(String, u32)> = p.3.drain().collect();
+                    top.sort_by(|a, b| b.1.cmp(&a.1));
+                    let causes: Vec<String> = top.iter().take(5).map(|(k, n)| format!("    {n} × {k}")).collect();
+                    let line = format!("{:.1} images/s, {:.2} ms par image (interface)\n{}\n", p.0 as f64 / p.2.elapsed().as_secs_f64(), 1000.0 * p.1 / p.0.max(1) as f64, causes.join("\n"));
+                    let path = std::env::temp_dir().join("optimole-perf.txt");
+                    let _ = std::fs::OpenOptions::new().create(true).append(true).open(path).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+                    p.0 = 0;
+                    p.1 = 0.0;
+                    p.2 = std::time::Instant::now();
+                }
+            });
+        }
+    }
+
+    /// Fond transparent : le matériau Mica de Windows 11 peut apparaître derrière la barre latérale.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0, 0.0, 0.0, 0.0]
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // filet de sécurité : jamais d'appli laissée en pause
+        if self.game.session.is_some() || optimole::gamesession::active().is_some() {
+            optimole::gamesession::end();
+        }
+    }
+}
+
+thread_local! {
+    static PERF: std::cell::RefCell<(u64, f64, std::time::Instant, std::collections::HashMap<String, u32>)> =
+        std::cell::RefCell::new((0, 0.0, std::time::Instant::now(), std::collections::HashMap::new()));
+}
+
+impl App {
+    fn ui_inner(&mut self, ui: &mut egui::Ui) {
         let now = ui.input(|i| i.time);
         let ctx = ui.ctx().clone();
         set_dark(ctx.theme() == egui::Theme::Dark);
         let pal = p();
+        // rythme des animations : rien en arrière-plan, ralenti après une minute sans geste
+        let (focused, minimized, active) =
+            ui.input(|i| (i.raw.focused, i.viewport().minimized.unwrap_or(false), !i.raw.events.is_empty() || i.pointer.is_moving()));
+        if active {
+            self.last_input = now;
+        }
+        motion::set_pace((focused && !minimized) || self.shots.is_some(), now - self.last_input > 60.0);
         self.poll_jobs(&ctx);
         // le relevé en direct ne redessine que les pages qui l'affichent
         let measures = matches!(self.page, Page::Home | Page::Disk | Page::Game);
@@ -525,7 +634,7 @@ impl eframe::App for App {
         } else {
             let t = (((now - self.lang_since) / 0.3) as f32).clamp(0.0, 1.0);
             if t < 1.0 {
-                ui.ctx().request_repaint();
+                motion::request_frame(ui.ctx());
             }
             0.55 + 0.45 * ease_out(t)
         };
@@ -535,13 +644,15 @@ impl eframe::App for App {
             return;
         }
 
-        // fond de fenêtre (barre latérale) sous le calque arrondi du contenu
-        ui.painter().rect_filled(ui.max_rect(), 0.0, pal.sidebar);
+        // fond de fenêtre (barre latérale) sous le calque arrondi du contenu ; avec Mica, un voile
+        // aux couleurs de la marque laisse passer le matériau de Windows
+        let base = if self.mica { alpha(pal.sidebar, if is_dark() { 0.55 } else { 0.5 }) } else { pal.sidebar };
+        ui.painter().rect_filled(ui.max_rect(), 0.0, base);
         egui::Panel::left("nav")
             .exact_size(244.0)
             .resizable(false)
             .show_separator_line(false)
-            .frame(Frame::new().fill(pal.sidebar).inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 14 }))
+            .frame(Frame::new().fill(Color32::TRANSPARENT).inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 14 }))
             .show(ui, |ui| {
                 ui.multiply_opacity(lang_fade);
                 self.sidebar(ui, now)
@@ -558,10 +669,12 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 let t = if reduced_motion() { 1.0 } else { (((now - self.page_since) / 0.2) as f32).clamp(0.0, 1.0) };
                 if t < 1.0 {
-                    ui.ctx().request_repaint();
+                    motion::request_frame(ui.ctx());
                 }
                 ui.multiply_opacity(ease_out(t) * lang_fade);
-                match self.page {
+                let slide = motion::spring_from(ui.ctx(), egui::Id::new(("page-slide", self.page_since.to_bits())), 1.0, 0.0, 150.0, 0.8);
+                let inner = ui.max_rect().translate(vec2(28.0 * slide, 0.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| match self.page {
                     Page::Home => home::show(self, ui, now),
                     Page::OneClick => oneclick::show(self, ui, now),
                     Page::Clean => clean::show(self, ui, now),
@@ -571,18 +684,12 @@ impl eframe::App for App {
                     Page::Startup => tune::show_startup(self, ui, now),
                     Page::Repair => care::show_repair(self, ui, now),
                     Page::Restore => care::show_restore(self, ui, now),
-                }
+                });
             });
 
         self.draw_toast(&ctx, now);
     }
 
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        // filet de sécurité : jamais d'appli laissée en pause
-        if self.game.session.is_some() || optimole::gamesession::active().is_some() {
-            optimole::gamesession::end();
-        }
-    }
 }
 
 // ───────────── Polices et style ─────────────
@@ -688,6 +795,7 @@ pub fn run() -> eframe::Result {
             .with_title("OptiMole")
             .with_inner_size([1200.0, 800.0])
             .with_min_inner_size([980.0, 640.0])
+            .with_transparent(std::env::var_os("OPTIMOLE_OPAQUE").is_none())
             .with_icon(Arc::new(window_icon())),
         centered: true,
         ..Default::default()
