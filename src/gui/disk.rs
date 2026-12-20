@@ -20,6 +20,9 @@ pub struct DiskPage {
     cancel: Arc<AtomicBool>,
     map: Option<Arc<Map>>,
     cur: usize,
+    /// Réanalyse du dossier affiché (après une suppression faite ailleurs) : (nœud, tâche).
+    refresh: Option<(usize, Job<Map>)>,
+    was_focused: bool,
 }
 
 impl DiskPage {
@@ -44,7 +47,32 @@ pub fn start_scan(app: &mut App, ctx: &egui::Context) {
     }));
 }
 
-pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
+pub fn poll(app: &mut App, ctx: &egui::Context, now: f64) {
+    // retour dans OptiMole (après l'Explorateur ou le Finder) : ce qui a été supprimé disparaît
+    // tout de suite, puis le dossier affiché est réanalysé en arrière-plan
+    let focused = ctx.input(|i| i.raw.focused);
+    let back = focused && !app.disk.was_focused;
+    app.disk.was_focused = focused;
+    if back && app.page == super::Page::Disk && app.disk.job.is_none() && app.disk.refresh.is_none() {
+        if let Some(map) = app.disk.map.as_mut() {
+            let cur = app.disk.cur.min(map.nodes.len().saturating_sub(1));
+            Arc::make_mut(map).prune_missing(cur);
+            if cur != 0 {
+                let path = map.path_of(cur);
+                let cancel = app.disk.cancel.clone();
+                app.disk.refresh = Some((cur, Job::spawn(ctx, move |_| diskmap::scan(&path, &|_, _| {}, &cancel))));
+            }
+        }
+    }
+    if let Some((at, j)) = &mut app.disk.refresh {
+        if let Some(sub) = j.poll() {
+            let at = *at;
+            app.disk.refresh = None;
+            if let Some(map) = app.disk.map.as_mut() {
+                Arc::make_mut(map).graft(at, sub);
+            }
+        }
+    }
     if let Some(j) = &mut app.disk.job {
         if let Some(map) = j.poll() {
             app.disk.job = None;
@@ -227,7 +255,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                         .horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.set_width(ui.available_width() - 150.0);
-                                ui.label(RichText::new(&node.name).size(14.5).color(pal.text));
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(&node.name).size(14.5).color(pal.text));
+                                    if diskmap::is_system(&path) {
+                                        tag(ui, tr("Système · ne pas supprimer", "System · don't delete"), pal.warn);
+                                    }
+                                });
                                 if let Some((h, _)) = hint {
                                     ui.add(egui::Label::new(RichText::new(h).size(12.5).color(pal.muted)).wrap());
                                 }
@@ -333,6 +366,11 @@ fn big_files_side(ui: &mut egui::Ui, map: &Map) {
                                     ui.add(egui::Label::new(RichText::new(short).size(13.5).color(pal.text)).truncate());
                                     let p: String = if parent.chars().count() > 30 { format!("…{}", parent.chars().rev().take(29).collect::<Vec<_>>().into_iter().rev().collect::<String>()) } else { parent.clone() };
                                     ui.add(egui::Label::new(RichText::new(p).size(11.5).color(pal.muted)).truncate());
+                                    // fichier du système : averti tout de suite, pas seulement au survol
+                                    if diskmap::is_system(path) {
+                                        ui.add_space(3.0);
+                                        tag(ui, tr("Système · ne pas supprimer", "System · don't delete"), pal.warn);
+                                    }
                                 });
                                 ui.with_layout(Layout::right_to_left(egui::Align::Min), |ui| {
                                     ui.label(RichText::new(fmt_bytes(*size)).font(FontId::new(13.5, num())).color(if k < 3 { pal.brand } else { pal.text }));

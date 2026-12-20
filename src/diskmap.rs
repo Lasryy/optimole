@@ -20,6 +20,7 @@ fn skipped(path: &Path) -> bool {
 }
 
 /// Un dossier de l'arbre.
+#[derive(Clone)]
 pub struct Node {
     pub name: String,
     pub size: u64,
@@ -30,6 +31,7 @@ pub struct Node {
     pub parent: Option<usize>,
 }
 
+#[derive(Clone)]
 pub struct Map {
     pub root: PathBuf,
     pub nodes: Vec<Node>,
@@ -53,6 +55,93 @@ impl Map {
             path.push(part);
         }
         path
+    }
+
+    /// Nœud d'un dossier à partir de son chemin.
+    fn find(&self, path: &Path) -> Option<usize> {
+        let rel = path.strip_prefix(&self.root).ok()?;
+        let mut i = 0;
+        for c in rel.components() {
+            let name = c.as_os_str().to_string_lossy();
+            i = *self.nodes[i].children.iter().find(|&&k| self.nodes[k].name == name)?;
+        }
+        Some(i)
+    }
+
+    /// Retire `size` octets et `files` fichiers d'un dossier et de tous ses parents.
+    fn shrink(&mut self, mut i: usize, size: u64, files: u64) {
+        loop {
+            self.nodes[i].size = self.nodes[i].size.saturating_sub(size);
+            self.nodes[i].files = self.nodes[i].files.saturating_sub(files);
+            match self.nodes[i].parent {
+                Some(p) => i = p,
+                None => break,
+            }
+        }
+        self.files = self.files.saturating_sub(files);
+    }
+
+    /// Supprimé ailleurs (Explorateur, Finder) : retire les gros fichiers et les sous-dossiers de `at`
+    /// qui n'existent plus, et corrige les tailles jusqu'à la racine. Renvoie true si quelque chose a changé.
+    pub fn prune_missing(&mut self, at: usize) -> bool {
+        let mut changed = false;
+        let gone: Vec<(PathBuf, u64)> = self.big_files.iter().filter(|(p, _)| !p.exists()).cloned().collect();
+        for (p, size) in gone {
+            self.big_files.retain(|(q, _)| *q != p);
+            if let Some(dir) = p.parent().and_then(|d| self.find(d)) {
+                self.nodes[dir].own = self.nodes[dir].own.saturating_sub(size);
+                self.shrink(dir, size, 1);
+            }
+            changed = true;
+        }
+        let missing: Vec<usize> = self.nodes[at].children.iter().copied().filter(|&c| !self.path_of(c).exists()).collect();
+        for c in missing {
+            let (size, files) = (self.nodes[c].size, self.nodes[c].files);
+            self.nodes[at].children.retain(|&k| k != c);
+            self.shrink(at, size, files);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Remplace le contenu du dossier `at` par une nouvelle analyse de ce seul dossier.
+    pub fn graft(&mut self, at: usize, sub: Map) {
+        if sub.cancelled || sub.nodes.is_empty() {
+            return;
+        }
+        let base = self.nodes.len();
+        let map_idx = |k: usize| if k == 0 { at } else { base + k - 1 };
+        let old = (self.nodes[at].size, self.nodes[at].files);
+        let new_root = &sub.nodes[0];
+        let (new_size, new_files) = (new_root.size, new_root.files);
+        for n in sub.nodes.iter().skip(1) {
+            self.nodes.push(Node {
+                name: n.name.clone(),
+                size: n.size,
+                files: n.files,
+                own: n.own,
+                children: n.children.iter().map(|&c| map_idx(c)).collect(),
+                parent: n.parent.map(map_idx),
+            });
+        }
+        self.nodes[at].children = new_root.children.iter().map(|&c| map_idx(c)).collect();
+        self.nodes[at].own = new_root.own;
+        // l'écart de taille remonte jusqu'à la racine
+        let mut i = at;
+        loop {
+            self.nodes[i].size = (self.nodes[i].size + new_size).saturating_sub(old.0);
+            self.nodes[i].files = (self.nodes[i].files + new_files).saturating_sub(old.1);
+            match self.nodes[i].parent {
+                Some(p) => i = p,
+                None => break,
+            }
+        }
+        self.files = (self.files + new_files).saturating_sub(old.1);
+        let root = self.path_of(at);
+        self.big_files.retain(|(p, _)| !p.starts_with(&root));
+        self.big_files.extend(sub.big_files);
+        self.big_files.sort_by(|a, b| b.1.cmp(&a.1));
+        self.big_files.truncate(BIG_KEEP);
     }
 }
 
@@ -211,10 +300,36 @@ pub enum Where {
     Nowhere,
 }
 
+/// Fichier ou dossier du système à ne jamais supprimer soi-même (mémoire virtuelle, veille prolongée,
+/// dossiers de Windows ou de macOS). Affiché comme tel dans « Espace disque ».
+pub fn is_system(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if matches!(name.as_str(), "hiberfil.sys" | "pagefile.sys" | "swapfile.sys" | "dumpstack.log" | "bootmgr" | "sleepimage") {
+        return true;
+    }
+    let n = crate::safety::norm(path);
+    let roots: Vec<String> = if cfg!(windows) {
+        let win = crate::safety::norm(&crate::sys::windir());
+        let mut v = vec![win];
+        for var in ["ProgramFiles", "ProgramFiles(x86)", "ProgramData"] {
+            if let Some(p) = crate::sys::env_path(var) {
+                v.push(crate::safety::norm(&p));
+            }
+        }
+        v
+    } else {
+        ["/System", "/Library", "/usr", "/bin", "/sbin", "/private/var/vm", "/private/var/db"].iter().map(|p| crate::safety::norm(Path::new(p))).collect()
+    };
+    roots.iter().any(|r| crate::safety::under(&n, r))
+}
+
 /// Explication pour un gros dossier ou fichier connu (nom ou chemin).
 pub fn hint(path: &Path) -> Option<(&'static str, Where)> {
     let name = path.file_name()?.to_string_lossy().to_lowercase();
     let full = path.to_string_lossy().to_lowercase();
+    if is_system(path) && !matches!(name.as_str(), "hiberfil.sys" | "pagefile.sys" | "swapfile.sys" | "winsxs" | "softwaredistribution") {
+        return Some((tr("Dossier ou fichier du système : n'y supprimez rien vous-même", "System folder or file: don't delete anything here yourself"), Where::Nowhere));
+    }
     let h = match name.as_str() {
         "windows.old" => (tr("Ancienne installation de Windows : supprimable dans Paramètres › Stockage", "Previous Windows installation: removable in Settings › Storage"), Where::Nowhere),
         "hiberfil.sys" => (tr("Fichier de mise en veille prolongée : désactivable dans Optimisation", "Hibernation file: can be turned off in Tuning"), Where::Optimize),
@@ -296,5 +411,34 @@ mod tests {
         assert_eq!(hint(Path::new(r"C:\hiberfil.sys")).map(|h| h.1), Some(Where::Optimize));
         assert_eq!(hint(Path::new(r"C:\Windows\WinSxS")).map(|h| h.1), Some(Where::Repair));
         assert!(hint(Path::new(r"C:\Users\x\Documents")).is_none());
+    }
+
+    #[test]
+    fn deletions_and_rescans_keep_sizes_exact() {
+        let root = std::env::temp_dir().join(format!("optimole-diskmap-live-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::create_dir_all(root.join("gone")).unwrap();
+        fs::write(root.join("a/one.bin"), vec![0u8; 100]).unwrap();
+        fs::write(root.join("a/b/two.bin"), vec![0u8; 1000]).unwrap();
+        fs::write(root.join("gone/x.bin"), vec![0u8; 50]).unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut map = scan(&root, &|_, _| {}, &cancel);
+        assert_eq!(map.nodes[0].size, 1150);
+        // supprimé ailleurs : le dossier disparaît, les tailles suivent
+        fs::remove_dir_all(root.join("gone")).unwrap();
+        assert!(map.prune_missing(0));
+        assert_eq!(map.nodes[0].size, 1100);
+        // contenu changé dans « a » : on ne réanalyse que ce dossier
+        fs::write(root.join("a/b/three.bin"), vec![0u8; 500]).unwrap();
+        fs::remove_file(root.join("a/one.bin")).unwrap();
+        let a = map.find(&root.join("a")).unwrap();
+        let sub = scan(&root.join("a"), &|_, _| {}, &cancel);
+        map.graft(a, sub);
+        let fresh = scan(&root, &|_, _| {}, &cancel);
+        assert_eq!(map.nodes[0].size, fresh.nodes[0].size);
+        assert_eq!(map.nodes[0].files, fresh.nodes[0].files);
+        assert_eq!(map.nodes[map.find(&root.join("a/b")).unwrap()].size, 1500);
+        let _ = fs::remove_dir_all(&root);
     }
 }
