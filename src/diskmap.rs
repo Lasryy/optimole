@@ -263,7 +263,10 @@ mod tests {
         fs::write(root.join("a/one.bin"), vec![0u8; 100]).unwrap();
         fs::write(root.join("a/b/two.bin"), vec![0u8; 1000]).unwrap();
         fs::write(root.join("outside/big.bin"), vec![0u8; 5000]).unwrap();
+        #[cfg(windows)]
         std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(root.join("a/link")).arg(root.join("outside")).output().unwrap();
+        #[cfg(target_os = "macos")]
+        std::os::unix::fs::symlink(root.join("outside"), root.join("a/link")).unwrap();
 
         let cancel = AtomicBool::new(false);
         let map = scan(&root.join("a"), &|_, _| {}, &cancel);

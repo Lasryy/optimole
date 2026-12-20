@@ -110,7 +110,7 @@ fn agents(dir: &Path, label: &'static str, disabled: &[String]) -> Vec<StartupEn
 fn login_items() -> Vec<(String, String)> {
     let (ok, out) = sys::run(
         Path::new("/usr/bin/osascript"),
-        &["-s", "s", "-e", "tell application \"System Events\" to get {name, path} of every login item"],
+        &["-s", "s", "-e", "with timeout of 5 seconds\ntell application \"System Events\" to get {name, path} of every login item\nend timeout"],
     );
     if !ok {
         return Vec::new();

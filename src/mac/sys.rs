@@ -130,12 +130,14 @@ pub fn purge_standby_list() -> Result<(), String> {
     run_admin("/usr/sbin/purge").map(|_| ())
 }
 
+/// Chemin réel : les liens du système (/var → /private/var, /tmp…) sont résolus une fois, ici,
+/// pour que le garde-fou « jamais à travers un lien » puisse s'appliquer à tout le reste.
 pub fn long_path(p: &Path) -> PathBuf {
-    p.to_path_buf()
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 pub fn env_path(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os(var).filter(|v| !v.is_empty()).map(|v| long_path(Path::new(&v)))
 }
 
 /// Dossier du système (les processus qui en viennent ne sont jamais touchés).
