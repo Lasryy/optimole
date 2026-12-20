@@ -476,3 +476,83 @@ read	Lesen
 write	Schreiben
 upload {0}/s	Upload {0}/s
 {0} s ago	vor {0} s
+Anti-stutter: empties memory macOS keeps “just in case”. Nothing is lost.	Gegen Ruckler: leert den Speicher, den macOS „für alle Fälle“ behält. Nichts geht verloren.
+App caches: Cleaning	App-Caches: Bereinigung
+Apps open without their icon bouncing.	Apps öffnen sich, ohne dass ihr Symbol hüpft.
+Cargo: downloaded archives	Cargo: heruntergeladene Archive
+Check finished: see the log	Prüfung abgeschlossen: siehe Protokoll
+Check the disk	Festplatte prüfen
+Checking the startup disk (read-only)…	Startvolume wird geprüft (nur lesend)…
+Dialogs and resizes appear without animation.	Dialoge und Größenänderungen erscheinen ohne Animation.
+Docker's virtual disk: shrink it in Docker's settings	Virtuelle Festplatte von Docker: in den Docker-Einstellungen verkleinern
+Drive almost full: macOS slows down badly. Run a cleanup.	Laufwerk fast voll: macOS wird stark verlangsamt. Starte eine Bereinigung.
+Faster Mission Control	Schnelleres Mission Control
+Faster and lighter than the Genie effect.	Schneller und leichter als der Trichter-Effekt.
+Faster key repeat	Schnellere Tastenwiederholung
+Files and network	Dateien und Netzwerk
+Finder and Dock restarted	Finder und Dock neu gestartet
+Finder restarts: its windows reopen by themselves.	Der Finder startet neu: seine Fenster öffnen sich von selbst wieder.
+Finder windows and info panels open immediately.	Finder-Fenster und Infofenster öffnen sich sofort.
+Finder without animations	Finder ohne Animationen
+Fixes thumbnails and Quick Look previews that no longer show.	Repariert Miniaturen und Übersicht-Vorschauen, die nicht mehr erscheinen.
+Free inactive memory	Inaktiven Speicher freigeben
+Freeing inactive memory…	Inaktiver Speicher wird freigegeben…
+Handy in games and when editing text: a held key repeats faster.	Praktisch in Spielen und beim Bearbeiten von Text: eine gehaltene Taste wiederholt schneller.
+Hidden Dock appears instantly	Ausgeblendetes Dock erscheint sofort
+Homebrew: downloads	Homebrew: Downloads
+If the Dock hides, it comes back with no delay.	Wenn sich das Dock ausblendet, kommt es ohne Verzögerung zurück.
+Inactive memory freed	Inaktiver Speicher freigegeben
+Instant windows and sheets	Sofortige Fenster und Dialoge
+Logs and crash reports	Protokolle und Absturzberichte
+Low Power Mode is on	Stromsparmodus ist aktiv
+Mac on for {0} days	Mac seit {0} Tagen eingeschaltet
+Minimise windows with “Scale”	Fenster mit „Linear“ ins Dock legen
+New documents default to the disk rather than iCloud: the save window opens faster.	Neue Dokumente werden standardmäßig auf der Festplatte statt in iCloud gesichert: das Sichern-Fenster öffnet schneller.
+No .DS_Store on network drives and USB keys	Keine .DS_Store auf Netzlaufwerken und USB-Sticks
+No bouncing in the Dock	Kein Hüpfen im Dock
+Only if search no longer finds your files: indexing restarts in the background.	Nur wenn die Suche deine Dateien nicht mehr findet: die Indizierung beginnt im Hintergrund neu.
+Other app caches	Andere App-Caches
+Preview cache reset	Vorschau-Cache zurückgesetzt
+Read-only check of the startup disk, like Disk Utility.	Nur lesende Prüfung des Startvolumes, wie das Festplattendienstprogramm.
+Rebuild the Spotlight index	Spotlight-Index neu aufbauen
+Rebuilding the Spotlight index…	Spotlight-Index wird neu aufgebaut…
+Reset previews	Vorschauen zurücksetzen
+Resetting previews…	Vorschauen werden zurückgesetzt…
+Restart Finder and the Dock	Finder und Dock neu starten
+Restarting Finder and the Dock…	Finder und Dock werden neu gestartet…
+Restarting now and then frees memory and applies updates.	Ab und zu neu starten gibt Speicher frei und installiert Updates.
+Save to the Mac by default	Standardmäßig auf dem Mac sichern
+Shared folders and USB keys open faster, with no hidden files left everywhere.	Freigegebene Ordner und USB-Sticks öffnen schneller, ohne überall versteckte Dateien.
+Simulators: caches	Simulatoren: Caches
+Snapshot not created	Schnappschuss nicht erstellt
+Some actions need an administrator account.	Einige Aktionen erfordern ein Administratorkonto.
+Spotlight index rebuilding (in the background)	Spotlight-Index wird neu aufgebaut (im Hintergrund)
+The Mac slows down to save battery: turn it off in Settings › Battery to play games.	Der Mac wird langsamer, um Akku zu sparen: zum Spielen in Einstellungen › Batterie ausschalten.
+The Mission Control and Spaces animation goes from 0.5 to 0.1 s.	Die Animation von Mission Control und Spaces sinkt von 0,5 auf 0,1 s.
+The cleanup jobs macOS normally runs at night: logs, temporary databases.	Die Aufräumaufgaben, die macOS normalerweise nachts ausführt: Protokolle, temporäre Datenbanken.
+The disk is in good shape	Die Festplatte ist in gutem Zustand
+Time Machine snapshot created	Time Machine-Schnappschuss erstellt
+Unfreezes the desktop, the Dock or a stuck Finder; their windows reopen by themselves.	Löst einen hängenden Schreibtisch, Dock oder Finder; ihre Fenster öffnen sich von selbst wieder.
+Xcode build files: Cleaning	Xcode-Build-Dateien: Bereinigung
+Xcode: build files	Xcode: Build-Dateien
+Xcode: device symbols	Xcode: Gerätesymbole
+all users	alle Benutzer
+all-users agent	Agent für alle Benutzer
+cancelled	abgebrochen
+files older than 3 days; Apple's are never touched	Dateien älter als 3 Tage; die von Apple werden nie angerührt
+iOS simulators: remove old ones from Xcode	iOS-Simulatoren: alte in Xcode entfernen
+iPhone and iPad backups: manage them in Finder	iPhone- und iPad-Backups: im Finder verwalten
+macOS maintenance finished	macOS-Wartung abgeschlossen
+macOS maintenance scripts	macOS-Wartungsskripte
+macOS maintenance scripts (logs, temporary databases)…	macOS-Wartungsskripte (Protokolle, temporäre Datenbanken)…
+macOS responsiveness	Reaktionsfähigkeit von macOS
+npm and pip caches	npm- und pip-Caches
+older than 7 days	älter als 7 Tage
+opens at login	öffnet bei der Anmeldung
+permanent, tick it yourself	endgültig, selbst ankreuzen
+protected item	geschütztes Element
+recreated on the next build	werden beim nächsten Build neu erstellt
+recreated when the device is plugged in again	werden beim erneuten Anschließen des Geräts neu erstellt
+several hours	mehrere Stunden
+this user	dieser Benutzer
+user agent	Benutzer-Agent

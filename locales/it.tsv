@@ -476,3 +476,83 @@ read	lettura
 write	scrittura
 upload {0}/s	upload {0}/s
 {0} s ago	{0} s fa
+Anti-stutter: empties memory macOS keeps “just in case”. Nothing is lost.	Anti-scatti: svuota la memoria che macOS tiene «per sicurezza». Non si perde nulla.
+App caches: Cleaning	Cache delle app: Pulizia
+Apps open without their icon bouncing.	Le app si aprono senza che l'icona rimbalzi.
+Cargo: downloaded archives	Cargo: archivi scaricati
+Check finished: see the log	Controllo terminato: vedi il registro
+Check the disk	Controllare il disco
+Checking the startup disk (read-only)…	Controllo del disco di avvio (sola lettura)…
+Dialogs and resizes appear without animation.	Finestre di dialogo e ridimensionamenti compaiono senza animazione.
+Docker's virtual disk: shrink it in Docker's settings	Disco virtuale di Docker: riducilo nelle impostazioni di Docker
+Drive almost full: macOS slows down badly. Run a cleanup.	Disco quasi pieno: macOS rallenta molto. Avvia una pulizia.
+Faster Mission Control	Mission Control più veloce
+Faster and lighter than the Genie effect.	Più veloce e leggero dell'effetto Genio.
+Faster key repeat	Ripetizione dei tasti più rapida
+Files and network	File e rete
+Finder and Dock restarted	Finder e Dock riavviati
+Finder restarts: its windows reopen by themselves.	Il Finder si riavvia: le sue finestre si riaprono da sole.
+Finder windows and info panels open immediately.	Finestre e pannelli informazioni del Finder si aprono subito.
+Finder without animations	Finder senza animazioni
+Fixes thumbnails and Quick Look previews that no longer show.	Ripara miniature e anteprime di Quick Look che non si vedono più.
+Free inactive memory	Liberare la memoria inattiva
+Freeing inactive memory…	Liberazione della memoria inattiva…
+Handy in games and when editing text: a held key repeats faster.	Utile nei giochi e quando si modifica un testo: un tasto tenuto premuto si ripete più in fretta.
+Hidden Dock appears instantly	Il Dock nascosto compare subito
+Homebrew: downloads	Homebrew: download
+If the Dock hides, it comes back with no delay.	Se il Dock si nasconde, torna senza ritardo.
+Inactive memory freed	Memoria inattiva liberata
+Instant windows and sheets	Finestre e fogli istantanei
+Logs and crash reports	Registri e rapporti di arresto anomalo
+Low Power Mode is on	La modalità Risparmio energetico è attiva
+Mac on for {0} days	Mac acceso da {0} giorni
+Minimise windows with “Scale”	Ridurre le finestre con «Scala»
+New documents default to the disk rather than iCloud: the save window opens faster.	I nuovi documenti vanno sul disco invece che su iCloud: la finestra di salvataggio si apre più in fretta.
+No .DS_Store on network drives and USB keys	Niente .DS_Store su unità di rete e chiavette USB
+No bouncing in the Dock	Niente rimbalzi nel Dock
+Only if search no longer finds your files: indexing restarts in the background.	Solo se la ricerca non trova più i tuoi file: l'indicizzazione riparte in background.
+Other app caches	Altre cache delle app
+Preview cache reset	Cache delle anteprime reimpostata
+Read-only check of the startup disk, like Disk Utility.	Controllo in sola lettura del disco di avvio, come Utility Disco.
+Rebuild the Spotlight index	Ricostruire l'indice di Spotlight
+Rebuilding the Spotlight index…	Ricostruzione dell'indice di Spotlight…
+Reset previews	Reimpostare le anteprime
+Resetting previews…	Reimpostazione delle anteprime…
+Restart Finder and the Dock	Riavviare il Finder e il Dock
+Restarting Finder and the Dock…	Riavvio del Finder e del Dock…
+Restarting now and then frees memory and applies updates.	Riavviare ogni tanto libera memoria e applica gli aggiornamenti.
+Save to the Mac by default	Salvare sul Mac per impostazione predefinita
+Shared folders and USB keys open faster, with no hidden files left everywhere.	Cartelle condivise e chiavette USB si aprono più in fretta, senza file nascosti ovunque.
+Simulators: caches	Simulatori: cache
+Snapshot not created	Istantanea non creata
+Some actions need an administrator account.	Alcune azioni richiedono un account amministratore.
+Spotlight index rebuilding (in the background)	Indice di Spotlight in ricostruzione (in background)
+The Mac slows down to save battery: turn it off in Settings › Battery to play games.	Il Mac rallenta per risparmiare batteria: disattivala in Impostazioni › Batteria per giocare.
+The Mission Control and Spaces animation goes from 0.5 to 0.1 s.	L'animazione di Mission Control e delle scrivanie passa da 0,5 a 0,1 s.
+The cleanup jobs macOS normally runs at night: logs, temporary databases.	Le pulizie che macOS fa di solito di notte: registri, database temporanei.
+The disk is in good shape	Il disco è in buono stato
+Time Machine snapshot created	Istantanea di Time Machine creata
+Unfreezes the desktop, the Dock or a stuck Finder; their windows reopen by themselves.	Sblocca la scrivania, il Dock o un Finder bloccato; le finestre si riaprono da sole.
+Xcode build files: Cleaning	File di compilazione di Xcode: Pulizia
+Xcode: build files	Xcode: file di compilazione
+Xcode: device symbols	Xcode: simboli dei dispositivi
+all users	tutti gli utenti
+all-users agent	agente di tutti gli utenti
+cancelled	annullato
+files older than 3 days; Apple's are never touched	file più vecchi di 3 giorni; quelli di Apple non vengono mai toccati
+iOS simulators: remove old ones from Xcode	Simulatori iOS: elimina quelli vecchi da Xcode
+iPhone and iPad backups: manage them in Finder	Backup di iPhone e iPad: gestiscili nel Finder
+macOS maintenance finished	Manutenzione di macOS terminata
+macOS maintenance scripts	Script di manutenzione di macOS
+macOS maintenance scripts (logs, temporary databases)…	Script di manutenzione di macOS (registri, database temporanei)…
+macOS responsiveness	Reattività di macOS
+npm and pip caches	Cache di npm e pip
+older than 7 days	più vecchi di 7 giorni
+opens at login	si apre all'accesso
+permanent, tick it yourself	definitivo, selezionalo tu
+protected item	elemento protetto
+recreated on the next build	ricreati alla prossima compilazione
+recreated when the device is plugged in again	ricreati quando il dispositivo viene ricollegato
+several hours	diverse ore
+this user	questo utente
+user agent	agente dell'utente
