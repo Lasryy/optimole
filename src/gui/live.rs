@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
+use optimole::lagwatch::{self, Detector, Event, Kind, Minute, Sample, Timeline};
 use sysinfo::{DiskKind, Disks, Networks, ProcessRefreshKind, ProcessesToUpdate, System};
 
 /// Nombre de relevés gardés pour les courbes (une minute).
@@ -52,6 +53,14 @@ pub struct Snapshot {
     pub cpu_hist: VecDeque<f32>,
     pub ram_hist: VecDeque<f32>,
     pub net_hist: VecDeque<u64>,
+    /// Ralentissements des 7 derniers jours, du plus ancien au plus récent.
+    pub slow: Arc<Vec<Event>>,
+    /// Ralentissements en cours.
+    pub slow_now: Vec<(Kind, Option<String>)>,
+    /// Une valeur par minute depuis l'ouverture d'OptiMole (24 h au plus).
+    pub timeline: Arc<Vec<Minute>>,
+    /// Début de la surveillance (horloge Unix).
+    pub watch_since: i64,
 }
 
 impl Snapshot {
@@ -140,6 +149,10 @@ fn push<T>(h: &mut VecDeque<T>, x: T) {
     h.push_back(x);
 }
 
+pub fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
 fn sampler(shared: Arc<Mutex<Snapshot>>, procs: Arc<AtomicBool>, visible: Arc<AtomicBool>, ctx: egui::Context) {
     let sysd = optimole::sys::system_drive();
     let mut sys = System::new();
@@ -151,6 +164,14 @@ fn sampler(shared: Arc<Mutex<Snapshot>>, procs: Arc<AtomicBool>, visible: Arc<At
     let mut last = Instant::now();
     let mut tick: u64 = 0;
     let mut top: Vec<(String, u64, u32, f32)> = Vec::new();
+    // le détective des ralentissements regarde même quand la fenêtre est réduite
+    let mut detector = Detector::new();
+    let mut timeline = Timeline::default();
+    let mut last_procs = Instant::now();
+    if let Ok(mut s) = shared.lock() {
+        s.slow = Arc::new(lagwatch::record(&[], unix_now()));
+        s.watch_since = unix_now();
+    }
     // premier relevé presque tout de suite, les suivants toutes les secondes
     std::thread::sleep(Duration::from_millis(250));
     loop {
@@ -173,29 +194,50 @@ fn sampler(shared: Arc<Mutex<Snapshot>>, procs: Arc<AtomicBool>, visible: Arc<At
             tick > 0
         };
 
+        // programmes : toutes les 2 s si une page les montre, sinon toutes les 5 s pour le détective
         let want_procs = procs.load(Ordering::Relaxed);
-        if want_procs && (tick.is_multiple_of(2) || top.is_empty()) {
-            sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory());
+        let mut sample = Sample { t: unix_now(), cpu: sys.global_cpu_usage(), ..Default::default() };
+        let every = if want_procs { 2 } else { 5 };
+        if tick.is_multiple_of(every) || top.is_empty() {
+            let span = last_procs.elapsed().as_secs_f64().max(0.5);
+            last_procs = Instant::now();
+            sys.refresh_processes_specifics(
+                ProcessesToUpdate::All,
+                true,
+                ProcessRefreshKind::nothing().with_cpu().with_memory().with_disk_usage(),
+            );
             let ncpu = sys.cpus().len().max(1) as f32;
-            let mut by: HashMap<String, (u64, u32, f32)> = HashMap::new();
+            // (mémoire, nombre, % processeur, octets disque)
+            let mut by: HashMap<String, (u64, u32, f32, u64)> = HashMap::new();
             for p in sys.processes().values() {
                 let n = p.name().to_string_lossy().trim_end_matches(".exe").to_string();
                 if n.to_lowercase().contains("idle") {
                     continue;
                 }
-                let e = by.entry(n).or_insert((0, 0, 0.0));
+                let d = p.disk_usage();
+                let e = by.entry(n).or_insert((0, 0, 0.0, 0));
                 e.0 += p.memory();
                 e.1 += 1;
                 e.2 += p.cpu_usage() / ncpu;
+                e.3 += d.read_bytes + d.written_bytes;
             }
-            let mut v: Vec<(String, u64, u32, f32)> = by.into_iter().map(|(n, (m, c, cpu))| (n, m, c, cpu)).collect();
+            let mut v: Vec<(String, u64, u32, f32, u64)> = by.into_iter().map(|(n, (m, c, cpu, io))| (n, m, c, cpu, io)).collect();
+            v.sort_by(|a, b| b.3.total_cmp(&a.3));
+            sample.cpu_procs = v.iter().take(5).map(|p| (p.0.clone(), p.3)).collect();
+            v.sort_by(|a, b| b.4.cmp(&a.4));
+            sample.disk_procs = v.iter().take(5).map(|p| (p.0.clone(), (p.4 as f64 / span) as u64)).collect();
             v.sort_by(|a, b| b.1.cmp(&a.1));
-            v.truncate(8);
-            top = v;
+            sample.mem_procs = v.iter().take(12).map(|p| (p.0.clone(), p.1)).collect();
+            top = v.into_iter().take(8).map(|(n, m, c, cpu, _)| (n, m, c, cpu)).collect();
         }
 
         let (rx, tx) = nets.iter().fold((0u64, 0u64), |(a, b), (_, n)| (a + n.received(), b + n.transmitted()));
         let drives = read_drives(&disks, elapsed, &sysd, io);
+        sample.ram = 1.0 - sys.available_memory() as f32 / sys.total_memory().max(1) as f32;
+        sample.disk = drives.iter().map(|d| d.read + d.write).sum();
+        let ended = detector.push(&sample);
+        let slow = (!ended.is_empty()).then(|| Arc::new(lagwatch::record(&ended, sample.t)));
+        let minute = timeline.push(&sample).then(|| Arc::new(timeline.minutes.iter().copied().collect::<Vec<_>>()));
         if let Ok(mut s) = shared.lock() {
             s.seq += 1;
             s.cpu = sys.global_cpu_usage();
@@ -206,6 +248,13 @@ fn sampler(shared: Arc<Mutex<Snapshot>>, procs: Arc<AtomicBool>, visible: Arc<At
             s.up = (tx as f64 / elapsed) as u64;
             s.drives = drives;
             s.top = top.clone();
+            s.slow_now = detector.active();
+            if let Some(v) = slow {
+                s.slow = v;
+            }
+            if let Some(v) = minute {
+                s.timeline = v;
+            }
             let (cpu, ram, down) = (s.cpu, s.ram_frac(), s.down);
             push(&mut s.cpu_hist, cpu);
             push(&mut s.ram_hist, ram);
