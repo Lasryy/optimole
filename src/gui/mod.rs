@@ -289,7 +289,8 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui, now: f64) {
         let pal = p();
-        ui.add_space(22.0);
+        // macOS : les boutons de la fenêtre occupent le haut de la barre latérale
+        ui.add_space(if cfg!(target_os = "macos") { 44.0 } else { 22.0 });
         ui.horizontal(|ui| {
             ui.add_space(8.0);
             logo(ui, 30.0);
@@ -321,7 +322,8 @@ impl App {
             }
             let r = nav_item(ui, *ic, label, selected);
             rects.push(r.rect);
-            if r.on_hover_text(format!("Ctrl+{}", i + 1)).clicked() {
+            let shortcut = if cfg!(target_os = "macos") { format!("⌘{}", i + 1) } else { format!("Ctrl+{}", i + 1) };
+            if r.on_hover_text(shortcut).clicked() {
                 self.go(*page, now);
             }
             ui.add_space(2.0);
@@ -394,6 +396,12 @@ impl App {
             ui.horizontal(|ui| {
                 ui.add_space(8.0);
                 ui.add(egui::Label::new(muted(tr("Toutes les fonctions sont disponibles.", "Every feature is available."))).wrap());
+            });
+        } else if cfg!(target_os = "macos") {
+            // macOS : pas de relance ; seules quelques actions demandent un compte administrateur
+            ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                ui.add(egui::Label::new(muted(tr("Certaines actions demandent un compte administrateur.", "Some actions need an administrator account."))).wrap());
             });
         } else {
             ui.add_space(6.0);
@@ -644,6 +652,12 @@ impl App {
             return;
         }
 
+        if cfg!(target_os = "macos") {
+            let strip = egui::Rect::from_min_size(ui.max_rect().min, vec2(ui.max_rect().width(), 30.0));
+            if ui.interact(strip, egui::Id::new("drag-window"), Sense::drag()).drag_started() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            }
+        }
         // fond de fenêtre (barre latérale) sous le calque arrondi du contenu ; avec Mica, un voile
         // aux couleurs de la marque laisse passer le matériau de Windows
         let base = if self.mica { alpha(pal.sidebar, if is_dark() { 0.55 } else { 0.5 }) } else { pal.sidebar };
@@ -696,7 +710,10 @@ impl App {
 
 fn setup_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
+    #[cfg(windows)]
     let dir = sys::windir().join("Fonts");
+    #[cfg(target_os = "macos")]
+    let dir = std::path::PathBuf::from("/System/Library/Fonts");
     let read = |files: &[&str]| files.iter().find_map(|f| std::fs::read(dir.join(f)).ok());
     let base: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
 
@@ -711,23 +728,47 @@ fn setup_fonts(ctx: &egui::Context) {
         fonts.font_data.insert(key.to_string(), Arc::new(fd));
         true
     };
-    let var = read(&["SegUIVar.ttf"]);
-    let ok = if var.is_some() {
-        add(&mut fonts, "body", &var, Some((400.0, 10.5)))
-            && add(&mut fonts, "body-semi", &var, Some((600.0, 10.5)))
-            && add(&mut fonts, "num", &var, Some((500.0, 10.5)))
-            && add(&mut fonts, "disp", &var, Some((640.0, 36.0)))
-            && add(&mut fonts, "disp-light", &var, Some((330.0, 36.0)))
-    } else {
-        let regular = read(&["segoeui.ttf"]);
-        let semi = read(&["seguisb.ttf", "segoeuib.ttf"]);
-        add(&mut fonts, "body", &regular, None)
-            && add(&mut fonts, "body-semi", &semi, None)
-            && add(&mut fonts, "num", &semi, None)
-            && add(&mut fonts, "disp", &semi, None)
-            && add(&mut fonts, "disp-light", &read(&["segoeuisl.ttf", "segoeui.ttf"]), None)
+    #[cfg(windows)]
+    let (ok, has_icons) = {
+        let var = read(&["SegUIVar.ttf"]);
+        let ok = if var.is_some() {
+            add(&mut fonts, "body", &var, Some((400.0, 10.5)))
+                && add(&mut fonts, "body-semi", &var, Some((600.0, 10.5)))
+                && add(&mut fonts, "num", &var, Some((500.0, 10.5)))
+                && add(&mut fonts, "disp", &var, Some((640.0, 36.0)))
+                && add(&mut fonts, "disp-light", &var, Some((330.0, 36.0)))
+        } else {
+            let regular = read(&["segoeui.ttf"]);
+            let semi = read(&["seguisb.ttf", "segoeuib.ttf"]);
+            add(&mut fonts, "body", &regular, None)
+                && add(&mut fonts, "body-semi", &semi, None)
+                && add(&mut fonts, "num", &semi, None)
+                && add(&mut fonts, "disp", &semi, None)
+                && add(&mut fonts, "disp-light", &read(&["segoeuisl.ttf", "segoeui.ttf"]), None)
+        };
+        (ok, add(&mut fonts, "icons", &read(&["SegoeIcons.ttf", "segmdl2.ttf"]), None))
     };
-    let has_icons = add(&mut fonts, "icons", &read(&["SegoeIcons.ttf", "segmdl2.ttf"]), None);
+    // macOS : San Francisco (police du système, variable) et icônes Phosphor embarquées
+    #[cfg(target_os = "macos")]
+    let (ok, has_icons) = {
+        let sf = read(&["SFNS.ttf"]);
+        let ok = if sf.is_some() {
+            add(&mut fonts, "body", &sf, Some((400.0, 17.0)))
+                && add(&mut fonts, "body-semi", &sf, Some((600.0, 17.0)))
+                && add(&mut fonts, "num", &sf, Some((500.0, 17.0)))
+                && add(&mut fonts, "disp", &sf, Some((640.0, 28.0)))
+                && add(&mut fonts, "disp-light", &sf, Some((330.0, 28.0)))
+        } else {
+            let h = read(&["HelveticaNeue.ttc", "Helvetica.ttc"]);
+            add(&mut fonts, "body", &h, None)
+                && add(&mut fonts, "body-semi", &h, None)
+                && add(&mut fonts, "num", &h, None)
+                && add(&mut fonts, "disp", &h, None)
+                && add(&mut fonts, "disp-light", &h, None)
+        };
+        fonts.font_data.insert("icons".into(), Arc::new(egui_phosphor::Variant::Regular.font_data()));
+        (ok, true)
+    };
 
     let chain = |first: Option<&str>| {
         let mut v: Vec<String> = Vec::new();
@@ -796,7 +837,10 @@ pub fn run() -> eframe::Result {
             .with_inner_size([1200.0, 800.0])
             .with_min_inner_size([980.0, 640.0])
             .with_transparent(std::env::var_os("OPTIMOLE_OPAQUE").is_none())
-            .with_icon(Arc::new(window_icon())),
+            .with_icon(Arc::new(window_icon()))
+            .with_fullsize_content_view(cfg!(target_os = "macos"))
+            .with_titlebar_shown(!cfg!(target_os = "macos"))
+            .with_title_shown(!cfg!(target_os = "macos")),
         centered: true,
         ..Default::default()
     };

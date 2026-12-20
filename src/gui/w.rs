@@ -93,24 +93,49 @@ pub fn p() -> &'static Pal {
     }
 }
 
-// ───────────── Icônes Segoe Fluent ─────────────
-pub const I_HOME: char = '\u{E80F}';
-pub const I_BROOM: char = '\u{EA99}';
-pub const I_DRIVE: char = '\u{EDA2}';
-pub const I_TUNE: char = '\u{E9E9}';
-pub const I_GAME: char = '\u{E7FC}';
-pub const I_POWER: char = '\u{E7E8}';
-pub const I_REPAIR: char = '\u{E90F}';
-pub const I_HISTORY: char = '\u{E81C}';
-pub const I_WARN: char = '\u{E7BA}';
-pub const I_ERROR: char = '\u{EA39}';
-pub const I_INFO: char = '\u{E946}';
-pub const I_OK: char = '\u{E930}';
-pub const I_LOCK: char = '\u{E72E}';
-pub const I_SHIELD: char = '\u{EA18}';
-pub const I_HELP: char = '\u{E897}';
-pub const I_UPDATE: char = '\u{E777}';
-pub const I_CHECK: char = '\u{E73E}';
+// ───────────── Icônes : Segoe Fluent (Windows), Phosphor embarquée (macOS) ─────────────
+#[cfg(windows)]
+mod glyphs {
+    pub const I_HOME: char = '\u{E80F}';
+    pub const I_BROOM: char = '\u{EA99}';
+    pub const I_DRIVE: char = '\u{EDA2}';
+    pub const I_TUNE: char = '\u{E9E9}';
+    pub const I_GAME: char = '\u{E7FC}';
+    pub const I_POWER: char = '\u{E7E8}';
+    pub const I_REPAIR: char = '\u{E90F}';
+    pub const I_HISTORY: char = '\u{E81C}';
+    pub const I_WARN: char = '\u{E7BA}';
+    pub const I_ERROR: char = '\u{EA39}';
+    pub const I_INFO: char = '\u{E946}';
+    pub const I_OK: char = '\u{E930}';
+    pub const I_LOCK: char = '\u{E72E}';
+    pub const I_SHIELD: char = '\u{EA18}';
+    pub const I_HELP: char = '\u{E897}';
+    pub const I_UPDATE: char = '\u{E777}';
+    pub const I_CHECK: char = '\u{E73E}';
+}
+#[cfg(target_os = "macos")]
+mod glyphs {
+    pub const I_HOME: char = '\u{E2C2}';
+    pub const I_BROOM: char = '\u{EC54}';
+    pub const I_DRIVE: char = '\u{E29E}';
+    pub const I_TUNE: char = '\u{E434}';
+    pub const I_GAME: char = '\u{E26E}';
+    pub const I_POWER: char = '\u{E3DA}';
+    pub const I_REPAIR: char = '\u{E5D4}';
+    pub const I_HISTORY: char = '\u{E1A0}';
+    pub const I_WARN: char = '\u{E4E0}';
+    pub const I_ERROR: char = '\u{E4F8}';
+    pub const I_INFO: char = '\u{E2CE}';
+    pub const I_OK: char = '\u{E184}';
+    pub const I_LOCK: char = '\u{E2FA}';
+    pub const I_SHIELD: char = '\u{E40C}';
+    pub const I_HELP: char = '\u{E3E8}';
+    pub const I_UPDATE: char = '\u{E036}';
+    pub const I_CHECK: char = '\u{E182}';
+}
+#[allow(unused_imports)]
+pub use glyphs::*;
 
 // ───────────── Typographie ─────────────
 /// Segoe UI Variable Text, graisse 600.

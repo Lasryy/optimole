@@ -29,14 +29,6 @@ pub struct TunePage {
     lasso: bool,
 }
 
-fn groups() -> [(&'static str, &'static [&'static str]); 4] {
-    [
-        (tr("Jeux et fluidité", "Gaming and smoothness"), &["game_mode", "game_dvr_off", "mm_gaming", "hags", "mouse_accel_off", "do_lan_only"]),
-        (tr("Réactivité de Windows", "Windows responsiveness"), &["menu_delay", "animations_off", "transparency_off", "startup_delay_off"]),
-        (tr("Arrière-plan et vie privée", "Background and privacy"), &["ads_off", "privacy_ads", "background_apps_off", "edge_background_off", "widgets_off", "power_throttling_off"]),
-        (tr("Énergie et disque", "Power and disk"), &["power_high", "hibernate_off"]),
-    ]
-}
 
 fn profile_note(i: usize) -> &'static str {
     match i {
@@ -212,7 +204,7 @@ pub fn show_optimize(app: &mut App, ui: &mut egui::Ui, _now: f64) {
             ui.add_space(18.0);
         }
 
-        for (k, (gname, ids)) in groups().iter().enumerate() {
+        for (k, (gname, ids)) in optimize::groups().iter().enumerate() {
             let idx: Vec<usize> = ids.iter().filter_map(|id| app.tune.tweaks.iter().position(|t| t.id == *id)).collect();
             if idx.is_empty() {
                 continue;

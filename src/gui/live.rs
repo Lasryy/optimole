@@ -60,6 +60,7 @@ impl Snapshot {
     }
 }
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetLogicalDrives() -> u32;
@@ -97,11 +98,22 @@ impl Live {
     }
 }
 
+/// Empreinte de l'ensemble des lecteurs : change quand un disque est branché ou retiré.
+#[cfg(windows)]
+fn drive_signature(_disks: &Disks) -> u32 {
+    unsafe { GetLogicalDrives() }
+}
+
+#[cfg(target_os = "macos")]
+fn drive_signature(disks: &Disks) -> u32 {
+    disks.list().iter().filter(|d| optimole::sys::is_user_volume(d.mount_point())).count() as u32
+}
+
 fn read_drives(disks: &Disks, elapsed: f64, sysd: &std::path::Path, io: bool) -> Vec<Drive> {
     let mut v: Vec<Drive> = disks
         .list()
         .iter()
-        .filter(|d| !d.is_removable() && d.total_space() > 0)
+        .filter(|d| !d.is_removable() && d.total_space() > 0 && optimole::sys::is_user_volume(d.mount_point()))
         .map(|d| {
             let mount = d.mount_point().to_path_buf();
             let u = d.usage();
@@ -133,7 +145,7 @@ fn sampler(shared: Arc<Mutex<Snapshot>>, procs: Arc<AtomicBool>, visible: Arc<At
     let mut sys = System::new();
     let mut nets = Networks::new_with_refreshed_list();
     let mut disks = Disks::new_with_refreshed_list();
-    let mut letters = unsafe { GetLogicalDrives() };
+    let mut letters = drive_signature(&disks);
     sys.refresh_cpu_usage();
     sys.refresh_memory();
     let mut last = Instant::now();
@@ -149,7 +161,9 @@ fn sampler(shared: Arc<Mutex<Snapshot>>, procs: Arc<AtomicBool>, visible: Arc<At
         nets.refresh(true);
 
         // un lecteur branché ou retiré : la liste est relue (l'activité repart de zéro ce tour-ci)
-        let now_letters = unsafe { GetLogicalDrives() };
+        // Windows : masque des lettres de lecteur ; macOS : liste relue toutes les 10 s
+        let relist = cfg!(target_os = "macos") && tick > 0 && tick.is_multiple_of(10);
+        let now_letters = if relist { drive_signature(&Disks::new_with_refreshed_list()) } else { drive_signature(&disks) };
         let io = if now_letters != letters {
             letters = now_letters;
             disks = Disks::new_with_refreshed_list();

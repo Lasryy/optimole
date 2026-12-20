@@ -58,6 +58,12 @@ pub fn poll(app: &mut App, _ctx: &egui::Context, now: f64) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn open_in_explorer(path: &Path, select: bool) {
+    sys::reveal(path, select);
+}
+
+#[cfg(windows)]
 fn open_in_explorer(path: &Path, select: bool) {
     let mut cmd = std::process::Command::new(sys::windir().join("explorer.exe"));
     if select {
