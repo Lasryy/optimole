@@ -283,7 +283,16 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn known_items_have_hints() {
+        assert_eq!(hint(Path::new("/Users/x/.Trash")).map(|h| h.1), Some(Where::Clean));
+        assert_eq!(hint(Path::new("/Users/x/Library/Developer/Xcode/DerivedData")).map(|h| h.1), Some(Where::Clean));
+        assert!(hint(Path::new("/Users/x/Documents")).is_none());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn known_items_have_hints_windows() {
         assert_eq!(hint(Path::new(r"C:\hiberfil.sys")).map(|h| h.1), Some(Where::Optimize));
         assert_eq!(hint(Path::new(r"C:\Windows\WinSxS")).map(|h| h.1), Some(Where::Repair));
         assert!(hint(Path::new(r"C:\Users\x\Documents")).is_none());

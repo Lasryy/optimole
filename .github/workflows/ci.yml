@@ -48,8 +48,15 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets
 
+      # Un test qui échoue est aussi signalé en annotation (lisible sans se connecter à GitHub).
       - name: Tests (engine, safety guards, translations)
-        run: cargo test --locked
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked 2>&1 | tee test.log || {
+            grep -E "^---- |panicked at|assertion|left:|right:" test.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
 
   macos:
     name: Lint, test and capture (macOS)
@@ -65,8 +72,15 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets
 
+      # Un test qui échoue est aussi signalé en annotation (lisible sans se connecter à GitHub).
       - name: Tests (engine, safety guards, translations)
-        run: cargo test --locked
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked 2>&1 | tee test.log || {
+            grep -E "^---- |panicked at|assertion|left:|right:" test.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
 
       # Captures de l'interface sur macOS (vérification visuelle, sans Mac sous la main)
       - name: Screenshots
