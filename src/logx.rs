@@ -5,7 +5,11 @@ use std::io::Write;
 use std::path::PathBuf;
 
 pub fn data_dir() -> PathBuf {
+    // Windows : %LOCALAPPDATA% ; macOS : ~/Library/Application Support
+    #[cfg(windows)]
     let base = crate::sys::env_path("LOCALAPPDATA").unwrap_or_else(std::env::temp_dir);
+    #[cfg(target_os = "macos")]
+    let base = crate::sys::home().join("Library/Application Support");
     let d = base.join("OptiMole");
     let _ = fs::create_dir_all(&d);
     d

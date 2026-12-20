@@ -63,6 +63,7 @@ impl Lang {
 
 static LANG: AtomicU8 = AtomicU8::new(0); // 0 = pas encore déterminée
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetUserDefaultUILanguage() -> u16;
@@ -72,7 +73,16 @@ fn file() -> std::path::PathBuf {
     crate::logx::data_dir().join("lang.txt")
 }
 
+/// Langue préférée de macOS (première de « Langue et région »).
+#[cfg(target_os = "macos")]
+fn system_lang() -> Lang {
+    let (_, out) = crate::sys::run(std::path::Path::new("/usr/bin/defaults"), &["read", "-g", "AppleLanguages"]);
+    let first = out.split('"').nth(1).unwrap_or("en").to_lowercase();
+    Lang::from_code(&first[..first.len().min(2)]).unwrap_or(Lang::En)
+}
+
 /// Langue principale de Windows (LANGID, 10 bits de poids faible).
+#[cfg(windows)]
 fn system_lang() -> Lang {
     match unsafe { GetUserDefaultUILanguage() } & 0x3FF {
         0x0C => Lang::Fr,

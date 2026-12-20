@@ -1000,7 +1000,12 @@ mod tests {
     use std::os::windows::process::CommandExt;
 
     fn tmpdir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("optimole-test-{name}-{}", std::process::id()));
+        // Windows : chemin long (le garde-fou compare avec %TEMP% en version longue, pas RUNNER~1)
+        #[cfg(windows)]
+        let base = sys::env_path("TEMP").unwrap();
+        #[cfg(target_os = "macos")]
+        let base = sys::env_path("TMPDIR").unwrap_or_else(std::env::temp_dir);
+        let d = base.join(format!("optimole-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

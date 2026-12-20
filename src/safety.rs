@@ -418,6 +418,27 @@ mod tests {
         assert!(has_protected_segment(r"c:\u\appdata\local\steam\htmlcache\default\safe browsing network\safe browsing cookies"));
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn guard_refuses_personal_and_system_paths() {
+        let g = Guard::new();
+        let home = sys::home();
+        for f in user_folders() {
+            assert!(g.check(&f.join("photo.jpg")).is_err(), "{f:?}");
+        }
+        assert!(g.check(&home.join("fichier.txt")).is_err());
+        assert!(g.check(&home.join("Library/Caches")).is_err(), "la racine des caches elle-même est protégée");
+        assert!(g.check(&home.join("Library/Mobile Documents/com~apple~CloudDocs/a.pages")).is_err(), "iCloud Drive");
+        assert!(g.check(&home.join("Library/Keychains/login.keychain-db")).is_err());
+        assert!(g.check(&home.join("Library/Safari/History.db")).is_err());
+        assert!(g.check(Path::new("/System/Library/CoreServices/Finder.app")).is_err());
+        assert!(g.check(Path::new("/Applications/Safari.app")).is_err());
+        assert!(g.check(&home.join("Library/Application Support/Google/Chrome/Default/Cookies")).is_err());
+        assert!(g.check(&home.join("Library/Caches/com.spotify.client/Data/f_0001")).is_ok());
+        assert!(g.check(&home.join("Library/Caches/../../Documents/x.docx")).is_err());
+    }
+
+    #[cfg(windows)]
     #[test]
     fn guard_refuses_personal_and_system_paths() {
         let g = Guard::new();
