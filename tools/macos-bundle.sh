@@ -46,5 +46,8 @@ codesign --force --deep --sign - "$APP"
 # ── archives (ditto garde les attributs du paquet)
 ditto -c -k --keepParent "$APP" dist/OptiMole-macOS.zip
 ( cd dist/universal && zip -q ../optimole-cli-macOS.zip optimole-cli )
-( cd dist && shasum -a 256 OptiMole-macOS.zip optimole-cli-macOS.zip > SHA256SUMS-macOS.txt )
+# image disque : on l'ouvre et on glisse OptiMole sur le raccourci Applications
+rm -rf dist/dmg && mkdir -p dist/dmg && cp -R "$APP" dist/dmg/ && ln -s /Applications dist/dmg/Applications
+hdiutil create -volname "OptiMole" -srcfolder dist/dmg -ov -format UDZO dist/OptiMole-macOS.dmg
+( cd dist && shasum -a 256 OptiMole-macOS.dmg OptiMole-macOS.zip optimole-cli-macOS.zip > SHA256SUMS-macOS.txt )
 echo "OptiMole $VERSION pour macOS : $(ls dist/*.zip | tr '\n' ' ')"

@@ -128,8 +128,8 @@ Everything it does is logged in `%LOCALAPPDATA%\OptiMole\logs`, and backups live
 
 ### On a Mac
 
-1. Get `OptiMole-macOS.zip` from the [latest release](https://github.com/Lasryy/optimole/releases/latest)
-   (one app for Apple Silicon and Intel, macOS 11 or later), unzip it and move `OptiMole.app` to Applications.
+1. Get `OptiMole-macOS.dmg` from the [latest release](https://github.com/Lasryy/optimole/releases/latest)
+   (one app for Apple Silicon and Intel, macOS 11 or later), open it and drag OptiMole onto the Applications folder.
 2. The app isn't signed with a paid Apple certificate, so the first time macOS refuses to open it: **right-click
    the app › Open › Open**, or **System Settings › Privacy & Security › Open Anyway**. In a terminal,
    `xattr -dr com.apple.quarantine /Applications/OptiMole.app` does the same.
@@ -244,8 +244,9 @@ d'agir, chaque réglage est sauvegardé et annulable en un clic.
 - Téléchargez `OptiMole.exe` dans la [dernière version](https://github.com/Lasryy/optimole/releases/latest)
   et double-cliquez : aucune installation.
 - Si SmartScreen s'affiche : **Informations complémentaires → Exécuter quand même** (l'exe n'est pas encore signé).
-- Sur Mac : téléchargez `OptiMole-macOS.zip` (Apple Silicon et Intel), placez `OptiMole.app` dans Applications,
-  puis au premier lancement **clic droit › Ouvrir › Ouvrir** (l'appli n'a pas de certificat Apple payant).
+- Sur Mac : téléchargez `OptiMole-macOS.dmg` (Apple Silicon et Intel), ouvrez-le et glissez OptiMole sur
+  le dossier Applications. Au premier lancement, si macOS le bloque : **Réglages Système › Confidentialité et
+  sécurité › Ouvrir quand même** (l'appli n'a pas de certificat Apple payant).
 - « Passer en administrateur », dans la barre latérale, débloque toutes les fonctions.
 - Vos documents, photos, mots de passe et sessions ne sont jamais touchés, même si vos dossiers sont sur un
   autre disque.
