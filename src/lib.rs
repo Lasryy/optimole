@@ -16,6 +16,7 @@ pub mod diagnose;
 pub mod diskmap;
 pub mod gamesession;
 pub mod i18n;
+pub mod lagwatch;
 pub mod logx;
 #[cfg_attr(target_os = "macos", path = "mac/maintenance.rs")]
 pub mod maintenance;
